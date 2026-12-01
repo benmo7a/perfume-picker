@@ -1,6 +1,6 @@
 // Offline support for the published picker: pages from this site come from the network when possible and
 // from the cache otherwise; weather and city search (Open-Meteo) always go to the network.
-const CACHE = 'perfume-picker-20261130-7a503bb9';
+const CACHE = 'perfume-picker-20261201-2b06342a';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
