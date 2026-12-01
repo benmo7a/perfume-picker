@@ -7,14 +7,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Perfumes">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef0ee">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0f13">
+<meta name="theme-color" content="#eef0ee">
 <title>Perfume picker</title>
 <script>
   (() => {
     const param = new URLSearchParams(window.location.search).get("scoutTheme");
-    const theme =
-      param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    // always light, whatever the phone's setting (Mohammed's choice, 1 Dec 2026); ?scoutTheme=dark still shows the dark one
+    const theme = param === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", theme);
     // Glass from clear (0) to tinted (1), as the iOS 27 slider
     window.applyGlass = (t) => {
@@ -1587,11 +1586,6 @@ const BUILT = "2026-12-01";
   loadWeather();
   setInterval(() => { if (S.tab === 'today') { renderHero(); renderResults(); renderTabs(); } }, 5 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.tab !== 'worn') loadWeather(); });
-  const mq = window.matchMedia('(prefers-color-scheme: dark)');
-  if (!new URLSearchParams(location.search).get('scoutTheme') && mq.addEventListener) mq.addEventListener('change', e => {
-    document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light');
-    window.applyGlass(S.glass); tint();
-  });
 
   // glass lights up under the finger and swells a little, like Liquid Glass controls
   let lit = null;
