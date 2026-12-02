@@ -372,6 +372,7 @@ footer p { margin: 4px 0; }
 .tick { display: grid; place-items: center; flex: none; width: 24px; height: 24px; color: var(--accent); }
 .tick .icon { width: 20px; height: 20px; stroke-width: 2.6; }
 .lbl { margin: 20px 2px 8px; color: var(--ink-2); font-size: 14px; }
+.scale { margin: -4px 2px 8px; color: var(--ink-2); font-size: 12px; line-height: 1.35; }
 .lbl.sm { margin: 16px 2px 7px; color: var(--ink); font-size: 14px; font-weight: 600; }
 .segrow { display: flex; gap: 2px; padding: 3px; border-radius: 14px; background: var(--fill); }
 .seg { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 4px 2px; border-radius: 11px; font-size: 14px; font-weight: 600; transition: background-color 0.2s; }
@@ -1535,8 +1536,10 @@ const PHOTOS = {};
   // filters: a perfume must match one chosen value in every group that has a choice
   const seasonsOf = p => { const mx = Math.max(...SEASON_ORDER.map(s => p.sv[s] || 0)) || 1; return SEASON_ORDER.filter(s => (p.sv[s] || 0) >= 0.7 * mx); };
   const lastWorn = p => S.history.filter(x => x.id === p.id).reduce((m, x) => Math.max(m, x.t), 0);
-  // a score filter in bands that cover the whole range (scores have one decimal): edges [6, 7] give
-  // "Under 6", "6 to 6.9", "7 or more"; a perfume is in exactly one band
+  // a score filter in 4 bands that cover the whole range (scores have one decimal): edges [6, 7, 8] give
+  // Low (under 6), Medium (6 to 6.9), High (7 to 7.9), Extra high (8 or more); a perfume is in exactly one band.
+  // The edges are relative to the collection (Mohammed's choice, 2 Dec 2026), shown under each score in the sheet.
+  const BAND_NAMES = ['Low', 'Medium', 'High', 'Extra high'];
   function scoreBands(k, label, get, edges, hint) {
     const vals = ['<' + edges[0], ...edges.slice(1).map((e, i) => `${edges[i]}-${e}`), edges[edges.length - 1] + '+'];
     const of = x => {
@@ -1544,9 +1547,11 @@ const PHOTOS = {};
       const i = edges.findIndex(e => x < e);
       return vals[i < 0 ? vals.length - 1 : i];
     };
-    const name = v => (v[0] === '<' ? `Under ${v.slice(1)}` : v.endsWith('+') ? `${v.slice(0, -1)} or more`
+    const range = v => (v[0] === '<' ? `under ${v.slice(1)}` : v.endsWith('+') ? `${v.slice(0, -1)} or more`
       : `${v.split('-')[0]} to ${(+v.split('-')[1] - 0.1).toFixed(1)}`);
-    return { k, label, more: true, hint, bands: vals, vals: p => [of(get(p))].filter(Boolean), order: byList(vals), name, sum: v => `${lower(label)} ${lower(name(v))}` };
+    const name = v => BAND_NAMES[vals.indexOf(v)];
+    return { k, label, more: true, hint, bands: vals, scale: vals.map(v => `${name(v)} ${range(v)}`).join(', '),
+      vals: p => [of(get(p))].filter(Boolean), order: byList(vals), name, sum: v => `${lower(name(v))} ${lower(label)}` };
   }
   const FILTERS = [
     { k: 'kind', label: 'House type', hint: 'Niche or designer, by house; niche houses make mainly perfume.', vals: p => [p.kind].filter(Boolean), order: byList(['Niche', 'Designer']), sum: v => v.toLowerCase() },
@@ -1564,7 +1569,7 @@ const PHOTOS = {};
     { k: 'gender', label: 'Gender', vals: p => [p.gender].filter(Boolean), order: byList(GENDER_ORDER) },
     scoreBands('community', 'Community score', p => p.community, [7, 7.5, 8], 'Fragrantica rating, likes, value for money and number of votes, on 10.'),
     scoreBands('longevity', 'Longevity', p => p.s.longevity, [6, 7, 8], 'Fragrantica longevity votes on 10: 1 is very weak, 10 is eternal.'),
-    scoreBands('projection', 'Projection', p => p.s.projection, [6, 7], 'Fragrantica sillage votes on 10: 1 is a skin scent, 10 fills a room.'),
+    scoreBands('projection', 'Projection', p => p.s.projection, [5.5, 6.5, 7.5], 'Fragrantica sillage votes on 10: 1 is a skin scent, 10 fills a room.'),
     { k: 'worn', label: 'Wear', more: true, vals: p => { const t = lastWorn(p); return [t && Date.now() - t < 30 * DAY ? 'recent' : 'rest']; }, order: byList(['rest', 'recent']), name: v => (v === 'rest' ? 'Not worn in 30 days' : 'Worn in 30 days'), sum: v => (v === 'rest' ? 'not worn in 30 days' : 'worn in 30 days') },
   ];
   const FBY = Object.fromEntries(FILTERS.map(F => [F.k, F]));
@@ -1643,7 +1648,8 @@ const PHOTOS = {};
           const tog = v => h('button', { type: 'button', class: 'tog', 'aria-pressed': on.includes(v) ? 'true' : 'false', onclick: () => toggle(k, v) },
             (F.name || String)(v), h('small', {}, String(counts.get(v))));
           const head = keys.length > 1 ? h('div', { class: 'lbl' }, F.label) : h('div', { style: 'height:14px' });
-          if (!F.section) return [head, h('div', { class: 'togs' }, ...vals.map(tog))];
+          const scale = F.scale ? h('p', { class: 'scale' }, F.scale) : null;
+          if (!F.section) return [head, scale, h('div', { class: 'togs' }, ...vals.map(tog))].filter(Boolean);
           // two levels (family): one block per main family, "All <family>" first, then its sub-families
           const sections = [...new Set(vals.map(F.section))].sort(alpha);
           return [head, ...sections.flatMap(s => {
