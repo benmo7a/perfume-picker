@@ -211,7 +211,10 @@ a { color: inherit; -webkit-tap-highlight-color: transparent; }
 .chips-sep { flex: none; width: 1px; margin: 8px 2px; background: var(--hair); }
 .tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
 .tip { color: var(--ink-3); font-size: 12.5px; }
-.chips.hold .chip { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.chips.hold .chip { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; cursor: pointer; }
+/* held long enough: release to open the filter */
+.chips.hold .chip.armed { transform: scale(1.1); border-color: transparent; background: rgba(161, 98, 7, 0.18); color: var(--accent); }
+.chips.hold .chip.on.armed { background: var(--accent); color: #fff; }
 .chip .badge { display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 700; }
 .chip.view { min-height: 44px; padding: 0 14px 0 13px; font-size: 15.5px; }
 .chip.view .icon:first-child { opacity: 0.8; }
@@ -1619,35 +1622,45 @@ const PHOTOS = {};
 
   // a button that groups on a tap and opens its filter when held (0.42 s, before Safari's own long press at about 0.5 s)
   const unselect = () => { try { const s = window.getSelection(); if (s) s.removeAllRanges(); } catch (e) { /* nothing selected */ } };
-  // haptic tick: Android has navigator.vibrate; Safari on iPhone has none, but toggling its switch checkbox
-  // (Safari 17.4+) through a label ticks, which is the method of the ios-haptics library
-  function haptic() {
-    try {
-      if (navigator.vibrate) { navigator.vibrate(12); return; }
-      const label = document.createElement('label');
-      label.setAttribute('aria-hidden', 'true');
-      label.style.display = 'none';
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.setAttribute('switch', '');
-      label.append(box);
-      document.head.append(label);
-      label.click();
-      label.remove();
-    } catch (e) { /* no haptics on this device */ }
-  }
+  // Haptics. Safari on iPhone has no vibration API, but its switch checkbox (Safari 17.4+) ticks when the
+  // finger toggles it; a click made by code doesn't tick (as the ios-haptics library found). So each grouping
+  // button is a <label> for one hidden switch: a quick tap cancels the toggle (no tick) and groups; a hold arms the
+  // button, and lifting the finger lets the toggle through (tick) and opens the filter. Android vibrates instead.
+  const HSW = (() => {
+    const i = document.createElement('input');
+    i.type = 'checkbox'; i.id = 'haptic-switch'; i.tabIndex = -1;
+    i.setAttribute('switch', ''); i.setAttribute('aria-hidden', 'true');
+    i.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+    document.body.append(i);
+    return i;
+  })();
   function holdButton(attrs, onTap, onHold, ...kids) {
-    const b = h('button', Object.assign({ type: 'button' }, attrs), ...kids);
-    let timer = null, held = false, x0 = 0, y0 = 0;
+    const b = h('label', Object.assign({ for: HSW.id, role: 'button', tabindex: '0' }, attrs), ...kids);
+    let timer = null, armed = false, late = null, x0 = 0, y0 = 0;
+    const disarm = () => { armed = false; b.classList.remove('armed'); };
     b.addEventListener('pointerdown', e => {
-      held = false; x0 = e.clientX; y0 = e.clientY;
-      timer = setTimeout(() => { held = true; timer = null; b.classList.remove('lit'); unselect(); haptic(); onHold(); }, 420);
+      disarm(); clearTimeout(late); x0 = e.clientX; y0 = e.clientY;
+      timer = setTimeout(() => {
+        timer = null; armed = true; b.classList.add('armed'); unselect();
+        try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) { /* no vibration */ }
+      }, 420);
     });
     const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
-    b.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) > 8 || Math.abs(e.clientY - y0) > 8) cancel(); });
-    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => { cancel(); if (held) unselect(); });
-    b.addEventListener('click', e => { if (held) { e.preventDefault(); held = false; unselect(); return; } onTap(); });
-    b.addEventListener('contextmenu', e => { e.preventDefault(); if (!held) { cancel(); held = true; unselect(); haptic(); onHold(); } });
+    b.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) > 8 || Math.abs(e.clientY - y0) > 8) { cancel(); disarm(); } });
+    b.addEventListener('pointercancel', () => { cancel(); disarm(); });
+    b.addEventListener('pointerup', () => {
+      cancel();
+      // if Safari sends no click after a long hold, open the filter anyway (without the tick)
+      if (armed) late = setTimeout(() => { if (armed) { disarm(); onHold(); } }, 350);
+    });
+    b.addEventListener('click', e => {
+      clearTimeout(late);
+      if (armed) { disarm(); unselect(); onHold(); return; } // the click reaches the switch: tick
+      e.preventDefault(); // a quick tap: no toggle, no tick
+      onTap();
+    });
+    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(); } });
+    b.addEventListener('contextmenu', e => e.preventDefault());
     b.addEventListener('selectstart', e => e.preventDefault());
     return b;
   }
@@ -1794,7 +1807,7 @@ const PHOTOS = {};
   let lit = null;
   const place = (g, e) => { const r = g.getBoundingClientRect(); g.style.setProperty('--px', (e.clientX - r.left) + 'px'); g.style.setProperty('--py', (e.clientY - r.top) + 'px'); };
   document.addEventListener('pointerdown', e => {
-    const g = e.target.closest('button.lg, button.chip, .tabbar');
+    const g = e.target.closest('button.lg, button.chip, label.chip, .tabbar');
     if (!g) return;
     place(g, e); g.classList.add('lit'); lit = g;
   }, { passive: true });
