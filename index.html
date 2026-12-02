@@ -1535,6 +1535,19 @@ const PHOTOS = {};
   // filters: a perfume must match one chosen value in every group that has a choice
   const seasonsOf = p => { const mx = Math.max(...SEASON_ORDER.map(s => p.sv[s] || 0)) || 1; return SEASON_ORDER.filter(s => (p.sv[s] || 0) >= 0.7 * mx); };
   const lastWorn = p => S.history.filter(x => x.id === p.id).reduce((m, x) => Math.max(m, x.t), 0);
+  // a score filter in bands that cover the whole range (scores have one decimal): edges [6, 7] give
+  // "Under 6", "6 to 6.9", "7 or more"; a perfume is in exactly one band
+  function scoreBands(k, label, get, edges, hint) {
+    const vals = ['<' + edges[0], ...edges.slice(1).map((e, i) => `${edges[i]}-${e}`), edges[edges.length - 1] + '+'];
+    const of = x => {
+      if (x == null) return null;
+      const i = edges.findIndex(e => x < e);
+      return vals[i < 0 ? vals.length - 1 : i];
+    };
+    const name = v => (v[0] === '<' ? `Under ${v.slice(1)}` : v.endsWith('+') ? `${v.slice(0, -1)} or more`
+      : `${v.split('-')[0]} to ${(+v.split('-')[1] - 0.1).toFixed(1)}`);
+    return { k, label, more: true, hint, bands: vals, vals: p => [of(get(p))].filter(Boolean), order: byList(vals), name, sum: v => `${lower(label)} ${lower(name(v))}` };
+  }
   const FILTERS = [
     { k: 'kind', label: 'House type', hint: 'Niche or designer, by house; niche houses make mainly perfume.', vals: p => [p.kind].filter(Boolean), order: byList(['Niche', 'Designer']), sum: v => v.toLowerCase() },
     { k: 'brand', label: 'House', vals: p => [p.brand], order: alpha },
@@ -1549,12 +1562,14 @@ const PHOTOS = {};
     { k: 'season', label: 'Season', hint: 'Seasons the perfume suits.', vals: p => seasonsOf(p), order: byList(SEASON_SHOW), name: cap, sum: v => v },
     { k: 'time', label: 'Day or night', hint: 'From the day and night votes on Fragrantica: under 40% night is day, 60% or more is night.', vals: p => [dayNight(p)], order: byList(['day', 'both', 'night']), name: v => DN_NAME[v], sum: v => (v === 'both' ? 'day and night' : `for ${v}`) },
     { k: 'gender', label: 'Gender', vals: p => [p.gender].filter(Boolean), order: byList(GENDER_ORDER) },
-    { k: 'community', label: 'Community score', more: true, hint: 'Fragrantica rating, likes, value for money and number of votes, on 10.', vals: p => ['7', '7.5', '8'].filter(t => (p.community || 0) >= +t), order: alpha, name: v => `${v} or more`, sum: v => `community score ${v} or more` },
-    { k: 'longevity', label: 'Longevity', more: true, vals: p => ['7', '8'].filter(t => (p.s.longevity || 0) >= +t), order: alpha, name: v => `${v} or more`, sum: v => `longevity ${v} or more` },
-    { k: 'projection', label: 'Projection', more: true, vals: p => ['7', '8'].filter(t => (p.s.projection || 0) >= +t), order: alpha, name: v => `${v} or more`, sum: v => `projection ${v} or more` },
+    scoreBands('community', 'Community score', p => p.community, [7, 7.5, 8], 'Fragrantica rating, likes, value for money and number of votes, on 10.'),
+    scoreBands('longevity', 'Longevity', p => p.s.longevity, [6, 7, 8], 'Fragrantica longevity votes on 10: 1 is very weak, 10 is eternal.'),
+    scoreBands('projection', 'Projection', p => p.s.projection, [6, 7], 'Fragrantica sillage votes on 10: 1 is a skin scent, 10 fills a room.'),
     { k: 'worn', label: 'Wear', more: true, vals: p => { const t = lastWorn(p); return [t && Date.now() - t < 30 * DAY ? 'recent' : 'rest']; }, order: byList(['rest', 'recent']), name: v => (v === 'rest' ? 'Not worn in 30 days' : 'Worn in 30 days'), sum: v => (v === 'rest' ? 'not worn in 30 days' : 'worn in 30 days') },
   ];
   const FBY = Object.fromEntries(FILTERS.map(F => [F.k, F]));
+  // saved choices from the old "7 or more" score filters match no band: drop them
+  for (const F of FILTERS) if (F.bands && S.explore.f[F.k]) S.explore.f[F.k] = S.explore.f[F.k].filter(v => F.bands.includes(v));
   const activeFilters = () => Object.entries(S.explore.f).filter(([k, vs]) => FBY[k] && vs && vs.length);
   const passes = p => activeFilters().every(([k, vs]) => { const pv = FBY[k].vals(p); return vs.some(v => pv.includes(v)); });
   const filterWords = () => activeFilters().flatMap(([k, vs]) => vs.map(v => (FBY[k].sum || FBY[k].name || String)(v)));
