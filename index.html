@@ -1619,18 +1619,35 @@ const PHOTOS = {};
 
   // a button that groups on a tap and opens its filter when held (0.42 s, before Safari's own long press at about 0.5 s)
   const unselect = () => { try { const s = window.getSelection(); if (s) s.removeAllRanges(); } catch (e) { /* nothing selected */ } };
+  // haptic tick: Android has navigator.vibrate; Safari on iPhone has none, but toggling its switch checkbox
+  // (Safari 17.4+) through a label ticks, which is the method of the ios-haptics library
+  function haptic() {
+    try {
+      if (navigator.vibrate) { navigator.vibrate(12); return; }
+      const label = document.createElement('label');
+      label.setAttribute('aria-hidden', 'true');
+      label.style.display = 'none';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.setAttribute('switch', '');
+      label.append(box);
+      document.head.append(label);
+      label.click();
+      label.remove();
+    } catch (e) { /* no haptics on this device */ }
+  }
   function holdButton(attrs, onTap, onHold, ...kids) {
     const b = h('button', Object.assign({ type: 'button' }, attrs), ...kids);
     let timer = null, held = false, x0 = 0, y0 = 0;
     b.addEventListener('pointerdown', e => {
       held = false; x0 = e.clientX; y0 = e.clientY;
-      timer = setTimeout(() => { held = true; timer = null; b.classList.remove('lit'); unselect(); onHold(); }, 420);
+      timer = setTimeout(() => { held = true; timer = null; b.classList.remove('lit'); unselect(); haptic(); onHold(); }, 420);
     });
     const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
     b.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) > 8 || Math.abs(e.clientY - y0) > 8) cancel(); });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => { cancel(); if (held) unselect(); });
     b.addEventListener('click', e => { if (held) { e.preventDefault(); held = false; unselect(); return; } onTap(); });
-    b.addEventListener('contextmenu', e => { e.preventDefault(); if (!held) { cancel(); held = true; unselect(); onHold(); } });
+    b.addEventListener('contextmenu', e => { e.preventDefault(); if (!held) { cancel(); held = true; unselect(); haptic(); onHold(); } });
     b.addEventListener('selectstart', e => e.preventDefault());
     return b;
   }
