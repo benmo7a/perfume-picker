@@ -1626,10 +1626,11 @@ const PHOTOS = {};
           // two levels (family): one block per main family, "All <family>" first, then its sub-families
           const sections = [...new Set(vals.map(F.section))].sort(alpha);
           return [head, ...sections.flatMap(s => {
-            // "All <family>" first, sub-families A to Z, the family name alone last; hidden when it is the only one
-            const rank = v => (v.startsWith('main:') ? 0 : subFam(v) ? 1 : 2);
+            // "All <family>" first, then the family name alone (no sub-family), then sub-families A to Z;
+            // the family name alone is hidden when it is the only value besides "All"
+            const rank = v => (v.startsWith('main:') ? 0 : subFam(v) ? 2 : 1);
             let mine = vals.filter(v => F.section(v) === s).sort((a, b) => rank(a) - rank(b) || alpha(a, b));
-            if (mine.length === 2 && rank(mine[1]) === 2) mine = mine.slice(0, 1);
+            if (mine.length === 2 && rank(mine[1]) === 1) mine = mine.slice(0, 1);
             return [h('div', { class: 'lbl sm' }, s), h('div', { class: 'togs' }, ...mine.map(tog))];
           })];
         }),
@@ -1748,7 +1749,7 @@ const PHOTOS = {};
     const subs = new Map();
     for (const p of ps) { const k = g.sublevel(p); if (!subs.has(k)) subs.set(k, []); subs.get(k).push(p); }
     const plain = n => (E.by === 'family' ? !subFam(n) : false);
-    const names = [...subs.keys()].sort((a, b) => plain(a) - plain(b) || (E.gorder === 'size' ? subs.get(b).length - subs.get(a).length : 0) || alpha(a, b));
+    const names = [...subs.keys()].sort((a, b) => plain(b) - plain(a) || (E.gorder === 'size' ? subs.get(b).length - subs.get(a).length : 0) || alpha(a, b));
     const sub = p => (psort() === 'score' ? (E.by === 'kind' ? String(p.year || '') : p.brand) : subFor(p));
     box.replaceChildren(sorts, ...names.flatMap(n => [
       h('div', { class: 'shelf-h' }, h('h3', {}, n), h('span', {}, String(subs.get(n).length))),
