@@ -1,7 +1,7 @@
 // Offline support for the published picker: pages from this site come from the network when possible and
 // from the cache otherwise; weather and city search (Open-Meteo) always go to the network. Bottle photos come
 // from Fragrantica's image server and are kept in their own cache after the first view, so they show offline.
-const CACHE = 'perfume-picker-20261202-69813b6f';
+const CACHE = 'perfume-picker-20261202-496bad68';
 const PHOTOS = 'perfume-photos-v1';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-sand-180.png', './icon-sand-512.png'];
 
