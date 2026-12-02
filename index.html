@@ -204,6 +204,22 @@ a { color: inherit; -webkit-tap-highlight-color: transparent; }
 .chip.act { border-color: transparent; background: rgba(161, 98, 7, 0.14); color: var(--accent); font-weight: 600; box-shadow: none; }
 .chip.act .icon { opacity: 1; }
 .chips-sep { flex: none; width: 1px; margin: 8px 2px; background: var(--hair); }
+.tools { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 14px; }
+.chip.view { min-height: 44px; padding: 0 14px 0 13px; font-size: 15.5px; }
+.chip.view .icon:first-child { opacity: 0.8; }
+.chip.view b { color: var(--accent); font-weight: 600; }
+.mini { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 4px; color: var(--ink-2); font-size: 13.5px; }
+.mini .icon { width: 15px; height: 15px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 10px; }
+.grid4 .tile { width: auto; }
+.grid4 .tile .thumb, .grid4 .tile .noimg { height: 108px; }
+.grid4 .tile .pname { font-size: 13.5px; }
+.grid4 .tile .sub { font-size: 11.5px; }
+.gname { min-width: 0; text-align: left; }
+.gname h3 { margin: 0; overflow: hidden; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; text-overflow: ellipsis; white-space: nowrap; }
+.seeall { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--accent); font-size: 14.5px; font-weight: 500; }
+.seeall .icon { width: 15px; height: 15px; }
+.sheet-sec { margin: 26px 2px 4px; font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
 .fsum { margin: 2px 0 0; color: var(--ink-2); font-size: 14px; }
 .linkbtn { color: var(--accent); font-weight: 600; }
 .togs { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -745,6 +761,9 @@ const PHOTOS = {};
     shelves: 'M4 5h4v14H4z M10 5h4v14h-4z M16.2 5.6l3.8-1 3.6 13.5-3.8 1z',
     grid: 'M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z M14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
     x: 'M7 7l10 10 M17 7L7 17',
+    sort: 'M8 4v16 M4.5 7.5L8 4l3.5 3.5 M16 20V4 M12.5 16.5L16 20l3.5-3.5',
+    chevr: 'M9.5 6l6 6-6 6',
+    back: 'M15 5l-7 7 7 7',
   };
   function icon(name) {
     const s = document.createElementNS(SVG, 'svg');
@@ -811,7 +830,7 @@ const PHOTOS = {};
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } })();
   function save() {
     if (!storageOk) return;
-    try { localStorage.setItem(KEY, JSON.stringify({ tab: S.tab, city: S.city, today: S.today, trip: S.trip, glass: S.glass, explore: { by: S.explore.by, f: S.explore.f }, history: S.history.slice(-300) })); } catch (e) { /* full or blocked */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ tab: S.tab, city: S.city, today: S.today, trip: S.trip, glass: S.glass, explore: { by: S.explore.by, f: S.explore.f, gsort: S.explore.gsort, psort: S.explore.psort }, history: S.history.slice(-300) })); } catch (e) { /* full or blocked */ }
   }
 
   // ---------- cities ----------
@@ -840,7 +859,7 @@ const PHOTOS = {};
     tripWeatherOverride: null,
     history: Array.isArray(saved.history) ? saved.history.filter(x => BY_ID.has(x.id)) : [],
     glass: typeof saved.glass === 'number' ? Math.max(0, Math.min(1, saved.glass)) : 0.4,
-    explore: { by: saved.explore && saved.explore.by ? saved.explore.by : 'brand', q: '', f: saved.explore && saved.explore.f && typeof saved.explore.f === 'object' ? saved.explore.f : {} },
+    explore: Object.assign({ by: 'brand', f: {}, gsort: 'size', psort: 'score' }, saved.explore || {}, { q: '', open: null }),
     weather: { status: 'idle' },
     tripWeather: { status: 'idle' },
   };
@@ -1053,7 +1072,7 @@ const PHOTOS = {};
   }
   function headTitle() {
     if (S.tab === 'worn') return 'Worn';
-    if (S.tab === 'explore') return 'Collection';
+    if (S.tab === 'explore') return S.explore.open || 'Collection';
     const c = cityNow();
     return S.tab === 'trip' ? `Trip to ${c.name}` : `${todayQuery().time === 'night' ? 'Tonight' : 'Today'} in ${c.name}`;
   }
@@ -1064,6 +1083,9 @@ const PHOTOS = {};
       const today = S.tab === 'today';
       left = h('button', { type: 'button', class: 'city lg', onclick: openCitySheet, 'aria-label': 'Change city' }, icon('pin'), h('span', {}, cityNow().name), icon('chev'));
       right = h('button', { type: 'button', class: 'iconbtn lg', onclick: today ? openAdjustSheet : openTripWeatherSheet, 'aria-label': today ? 'Season, time, weather and glass' : 'Trip weather and glass' }, icon('sliders'));
+    } else if (S.tab === 'explore' && S.explore.open) {
+      left = h('button', { type: 'button', class: 'city lg', onclick: closeGroup, 'aria-label': 'Back to the collection' }, icon('back'), h('span', {}, 'Collection'));
+      right = h('button', { type: 'button', class: 'iconbtn lg', onclick: openViewSheet, 'aria-label': 'Group and filter' }, icon('sliders'));
     }
     const short = S.tab === 'today' ? (todayQuery().time === 'night' ? 'Tonight' : 'Today') : S.tab === 'trip' ? 'Packing' : headTitle();
     $('topbar').replaceChildren(left, h('div', { class: 'top-title' }, short), right);
@@ -1077,6 +1099,12 @@ const PHOTOS = {};
       return;
     }
     if (S.tab === 'explore') {
+      if (S.explore.open) {
+        const n = groupMembers().length, nf = filterWords().length;
+        el.replaceChildren(h('p', { class: 'date' }, GROUPS[S.explore.by].label), title,
+          h('p', { class: 'line' }, `${n} perfume${n === 1 ? '' : 's'}${nf ? `, with ${nf} filter${nf === 1 ? '' : 's'}` : ''}`));
+        return;
+      }
       el.replaceChildren(title, h('p', { class: 'line' }, `${LIST.length} perfumes from ${new Set(LIST.map(p => p.brand)).size} houses`));
       return;
     }
@@ -1493,7 +1521,54 @@ const PHOTOS = {};
   const passes = p => activeFilters().every(([k, vs]) => { const pv = FBY[k].vals(p); return vs.some(v => pv.includes(v)); });
   const filterWords = () => activeFilters().flatMap(([k, vs]) => vs.map(v => (FBY[k].sum || FBY[k].name || String)(v)));
 
-  function openFilterSheet() {
+  // sorting: groups by size or A to Z; perfumes inside a group by one of PSORTS
+  const PSORTS = {
+    score: { label: 'Best rated', cmp: byScore },
+    name: { label: 'A to Z', cmp: (a, b) => a.name.localeCompare(b.name) },
+    newest: { label: 'Newest', cmp: (a, b) => (b.year || 0) - (a.year || 0) || byScore(a, b) },
+    lasting: { label: 'Longest lasting', cmp: (a, b) => (b.s.longevity || 0) - (a.s.longevity || 0) },
+    strong: { label: 'Strongest', cmp: (a, b) => (b.s.projection || 0) - (a.s.projection || 0) },
+    mine: { label: 'My rating', cmp: (a, b) => (b.mine == null ? -1 : b.mine) - (a.mine == null ? -1 : a.mine) || byScore(a, b), only: () => LIST.some(p => p.mine != null) },
+  };
+  const psort = () => (PSORTS[S.explore.psort] && (!PSORTS[S.explore.psort].only || PSORTS[S.explore.psort].only()) ? S.explore.psort : 'score');
+  function subFor(p) {
+    switch (psort()) {
+      case 'newest': return p.year ? String(p.year) : p.brand;
+      case 'lasting': return `Longevity ${p.s.longevity}`;
+      case 'strong': return `Projection ${p.s.projection}`;
+      case 'mine': return p.mine != null ? `My rating ${p.mine}` : p.brand;
+    }
+    const g = GROUPS[S.explore.by];
+    return g.sub ? g.sub(p) : p.brand;
+  }
+  const NOT_LISTED = 'Not listed';
+  function grouped(pool) {
+    const g = GROUPS[S.explore.by], groups = new Map();
+    for (const p of pool) for (const k of g.keys(p)) { const key = k || NOT_LISTED; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
+    const az = S.explore.gsort === 'az';
+    const names = [...groups.keys()].sort((a, b) => {
+      if (a === NOT_LISTED || b === NOT_LISTED) return a === NOT_LISTED ? 1 : -1;
+      return az ? a.localeCompare(b, 'en', { numeric: true }) : groups.get(b).length - groups.get(a).length || a.localeCompare(b, 'en', { numeric: true });
+    });
+    const cmp = PSORTS[psort()].cmp;
+    for (const ps of groups.values()) ps.sort(cmp);
+    return { names, groups };
+  }
+
+  // one group on its own; the phone's back gesture or the back button returns to the collection
+  function openGroup(name) {
+    S.explore.open = name;
+    try { history.pushState({ pp: 'group' }, ''); } catch (e) { /* some viewers block history */ }
+    renderAll(); window.scrollTo(0, 0);
+  }
+  function closeGroup() {
+    if (history.state && history.state.pp === 'group') { history.back(); return; }
+    S.explore.open = null; renderAll(); window.scrollTo(0, 0);
+  }
+  window.addEventListener('popstate', () => { if (S.explore.open) { S.explore.open = null; renderAll(); window.scrollTo(0, 0); } });
+  const groupMembers = () => { const r = grouped(LIST.filter(passes)); return r.groups.get(S.explore.open) || []; };
+
+  function openViewSheet() {
     const E = S.explore;
     openSheet((refresh, close) => {
       const n = LIST.filter(passes).length;
@@ -1501,10 +1576,15 @@ const PHOTOS = {};
         const cur = E.f[k] || (E.f[k] = []);
         const i = cur.indexOf(v);
         if (i >= 0) cur.splice(i, 1); else cur.push(v);
-        save(); renderResults(); refresh();
+        save(); renderHero(); renderResults(); refresh();
       };
       return [
-        h('div', { class: 'sheet-head' }, h('h2', {}, 'Filter'), h('p', { class: 'hint' }, 'Within a group, any chosen value matches. Across groups, all must match.')),
+        h('div', { class: 'sheet-head' }, h('h2', {}, 'Group and filter')),
+        h('div', { class: 'lbl' }, 'Group by'),
+        h('div', { class: 'togs' }, ...Object.entries(GROUPS).map(([k, g]) =>
+          h('button', { type: 'button', class: 'tog', 'aria-pressed': E.by === k ? 'true' : 'false', onclick: () => { E.by = k; E.open = null; save(); renderHero(); renderResults(); refresh(); } }, g.label))),
+        h('div', { class: 'sheet-sec' }, 'Filter'),
+        h('p', { class: 'hint' }, 'Within a group, any chosen value matches. Across groups, all must match.'),
         ...FILTERS.flatMap(F => {
           const counts = new Map();
           for (const p of LIST) for (const v of new Set(F.vals(p))) counts.set(v, (counts.get(v) || 0) + 1);
@@ -1518,7 +1598,7 @@ const PHOTOS = {};
               (F.name || String)(v), h('small', {}, String(counts.get(v))))))];
         }),
         h('div', { class: 'sheet-foot' },
-          h('button', { type: 'button', class: 'btn plain', onclick: () => { E.f = {}; save(); renderResults(); refresh(); } }, 'Clear'),
+          h('button', { type: 'button', class: 'btn plain', onclick: () => { E.f = {}; save(); renderHero(); renderResults(); refresh(); } }, 'Clear filters'),
           h('button', { type: 'button', class: 'btn primary', onclick: close }, n === LIST.length ? 'Show all' : n ? `Show ${n} perfume${n === 1 ? '' : 's'}` : 'Nothing matches')),
       ];
     });
@@ -1527,42 +1607,51 @@ const PHOTOS = {};
   function renderExplore(box) {
     const E = S.explore;
     if (!GROUPS[E.by]) E.by = 'brand';
+    if (E.open) { renderGroup(box); return; }
     const pool = LIST.filter(passes), nf = filterWords().length;
     const input = h('input', { type: 'search', placeholder: 'Name, house, perfumer or note', value: E.q, autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Search the collection' });
     const clear = h('button', { type: 'button', class: 'clear', 'aria-label': 'Clear the search', onclick: () => { E.q = ''; input.value = ''; update(); input.focus(); } }, icon('x'));
-    const row = h('div', { class: 'chips' },
-      h('button', { type: 'button', class: 'chip' + (nf ? ' act' : ''), onclick: openFilterSheet, 'aria-label': nf ? `Filters, ${nf} chosen` : 'Filter' }, icon('sliders'), nf ? `Filters ${nf}` : 'Filter'),
-      h('span', { class: 'chips-sep', 'aria-hidden': 'true' }),
-      ...Object.entries(GROUPS).map(([k, g]) =>
-        h('button', { type: 'button', class: 'chip' + (E.by === k ? ' on' : ''), 'aria-pressed': E.by === k ? 'true' : 'false', onclick: () => { E.by = k; save(); renderResults(); } }, g.label)));
+    const view = h('button', { type: 'button', class: 'chip view', onclick: openViewSheet, 'aria-label': 'Group and filter' },
+      icon('sliders'), h('span', {}, `By ${lower(GROUPS[E.by].label)}`), nf ? h('b', {}, `${nf} filter${nf === 1 ? '' : 's'}`) : null, icon('chev'));
+    const sortBtn = h('button', { type: 'button', class: 'mini', onclick: () => { E.gsort = E.gsort === 'az' ? 'size' : 'az'; save(); renderResults(); }, 'aria-label': 'Change the order of the groups' },
+      icon('sort'), E.gsort === 'az' ? 'Groups A to Z' : 'Largest groups first');
     const sum = nf ? h('p', { class: 'fsum' }, `${pool.length} of ${LIST.length}: ${listText(filterWords())}. `,
-      h('button', { type: 'button', class: 'linkbtn', onclick: () => { E.f = {}; save(); renderResults(); } }, 'Clear filters')) : null;
+      h('button', { type: 'button', class: 'linkbtn', onclick: () => { E.f = {}; save(); renderHero(); renderResults(); } }, 'Clear filters')) : null;
+    const tools = h('div', { class: 'tools' }, view, sortBtn);
     const out = h('div');
     function update() {
       clear.hidden = !E.q;
       const qs = fold(E.q.trim());
       if (qs) {
-        const hits = pool.filter(p => HAY.get(p.id).includes(qs)).sort(byScore);
+        const hits = pool.filter(p => HAY.get(p.id).includes(qs)).sort(PSORTS[psort()].cmp);
         out.replaceChildren(h('h2', { class: 'h2' }, hits.length ? `${hits.length} found` : 'Nothing found'),
-          h('div', { class: 'grid' }, ...hits.map(p => tile(p, p.brand))));
+          h('div', { class: 'grid' }, ...hits.map(p => tile(p, subFor(p)))));
         return;
       }
       if (!pool.length) { out.replaceChildren(h('p', { class: 'empty' }, 'No perfume matches these filters.')); return; }
-      const g = GROUPS[E.by], groups = new Map();
-      for (const p of pool) for (const k of g.keys(p)) { const key = k || 'Not listed'; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
-      const names = [...groups.keys()].sort((a, b) => {
-        if (a === 'Not listed' || b === 'Not listed') return a === 'Not listed' ? 1 : -1;
-        return g.order ? g.order(a, b) : groups.get(b).length - groups.get(a).length || a.localeCompare(b);
-      });
+      const { names, groups } = grouped(pool);
       out.replaceChildren(...names.flatMap(name => {
-        const ps = groups.get(name).sort(byScore);
-        return [h('div', { class: 'shelf-h' }, h('h3', {}, name), h('span', {}, String(ps.length))),
-          h('div', { class: 'shelf' }, ...ps.map(p => tile(p, g.sub ? g.sub(p) : p.brand)))];
+        const ps = groups.get(name);
+        return [
+          h('div', { class: 'shelf-h' },
+            h('button', { type: 'button', class: 'gname', onclick: () => openGroup(name) }, h('h3', {}, name)),
+            h('button', { type: 'button', class: 'seeall', onclick: () => openGroup(name), 'aria-label': `Open ${name}, ${ps.length} perfumes` },
+              ps.length > 4 ? `See all ${ps.length}` : String(ps.length), icon('chevr'))),
+          h('div', { class: 'grid4' }, ...ps.slice(0, 4).map(p => tile(p, subFor(p)))),
+        ];
       }));
     }
     input.addEventListener('input', () => { E.q = input.value; update(); });
-    box.replaceChildren(h('label', { class: 'search chip' }, icon('search'), input, clear), row, sum, out);
+    box.replaceChildren(...[h('label', { class: 'search chip' }, icon('search'), input, clear), tools, sum, out].filter(Boolean));
     update();
+  }
+
+  function renderGroup(box) {
+    const E = S.explore, ps = groupMembers();
+    const sorts = h('div', { class: 'chips' }, ...Object.entries(PSORTS).filter(([, s]) => !s.only || s.only()).map(([k, s]) =>
+      h('button', { type: 'button', class: 'chip' + (psort() === k ? ' on' : ''), 'aria-pressed': psort() === k ? 'true' : 'false', onclick: () => { E.psort = k; save(); renderResults(); } }, s.label)));
+    box.replaceChildren(sorts, ps.length ? h('div', { class: 'grid' }, ...ps.map(p => tile(p, subFor(p))))
+      : h('p', { class: 'empty' }, 'No perfume in this group matches the filters.'));
   }
 
   // ---------- one perfume ----------
@@ -1616,7 +1705,11 @@ const PHOTOS = {};
     else dock.querySelector('.round').replaceWith(coll);
   }
   function switchTab(k) {
-    if (S.tab === k) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (S.tab === k) {
+      if (k === 'explore' && S.explore.open) { closeGroup(); return; }
+      window.scrollTo({ top: 0, behavior: 'smooth' }); return;
+    }
+    S.explore.open = null;
     S.tab = k; save(); renderAll(); window.scrollTo(0, 0);
     if (k === 'today' || k === 'trip') loadWeather();
   }
