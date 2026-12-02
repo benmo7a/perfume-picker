@@ -1498,7 +1498,10 @@ const PHOTOS = {};
   // ---------- collection ----------
   const SEASON_ORDER = ['spring', 'summer', 'fall', 'winter'];
   const bestSeason = p => SEASON_ORDER.reduce((m, s) => ((p.sv[s] || 0) > (p.sv[m] || 0) ? s : m), 'spring');
-  const mainAccord = p => { const a = Object.entries(p.acc).sort((x, y) => y[1] - x[1])[0]; return a ? cap(a[0]) : null; };
+  const topAccords = p => Object.entries(p.acc).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([a]) => a);
+  // day or night from Fragrantica's votes: night share under 40% = day, 60% or more = night, in between = both
+  const dayNight = p => (p.nightShare < 0.4 ? 'day' : p.nightShare >= 0.6 ? 'night' : 'both');
+  const DN_NAME = { day: 'Day', both: 'Day and night', night: 'Night' };
   // Fragrantica family names put the main family first: "Oriental Woody" is a sub-family of Oriental
   const mainFam = f => (f ? f.split(' ')[0] : null);
   const subFam = f => (f && f.includes(' ') ? f.slice(f.indexOf(' ') + 1) : '');
@@ -1513,14 +1516,16 @@ const PHOTOS = {};
   const SEASON_SHOW = ['fall', 'winter', 'spring', 'summer'];
   const GENDER_ORDER = ['Men', 'Unisex', 'Women'];
   const GROUPS = {
-    kind: { label: 'Niche / designer', keys: p => [p.kind], order: byList(['Niche', 'Designer']), orderName: 'Niche, then designer', filter: 'kind', sublevel: p => p.brand, subName: 'houses' },
+    kind: { label: 'House type', keys: p => [p.kind], order: byList(['Niche', 'Designer']), orderName: 'Niche, then designer', filter: 'kind', sublevel: p => p.brand, subName: 'houses' },
     brand: { label: 'House', keys: p => [p.brand], sub: p => String(p.year || ''), order: alpha, orderName: 'A to Z', filter: 'brand' },
     perfumer: { label: 'Perfumer', keys: p => (p.perfumers && p.perfumers.length ? p.perfumers : [null]), order: alpha, orderName: 'A to Z', filter: 'perfumer' },
     year: { label: 'Year', keys: p => [p.year ? `${Math.floor(p.year / 10) * 10}s` : null], sub: p => `${p.brand}, ${p.year}`, order: (a, b) => alpha(b, a), orderName: 'Newest first', filter: 'year' },
     conc: { label: 'Type', keys: p => [p.conc], order: byList(CONC_ORDER), orderName: 'Strongest first', filter: 'conc' },
     family: { label: 'Family', keys: p => [mainFam(p.family)], sub: p => subFam(p.family) || p.brand, order: alpha, orderName: 'A to Z', filter: 'family', sublevel: p => p.family },
-    accord: { label: 'Main accord', keys: p => [mainAccord(p)], order: alpha, orderName: 'A to Z', filter: 'accord' },
+    // a perfume appears under each of its 5 strongest accords
+    accord: { label: 'Accords', keys: p => topAccords(p).map(cap), order: alpha, orderName: 'A to Z', filter: 'accord' },
     season: { label: 'Season', keys: p => [cap(bestSeason(p))], order: byList(SEASON_SHOW.map(cap)), orderName: 'Fall to summer', filter: 'season' },
+    time: { label: 'Day or night', keys: p => [DN_NAME[dayNight(p)]], sub: p => `${round(p.nightShare * 100)}% night`, order: byList(['Day', 'Day and night', 'Night']), orderName: 'Day to night', filter: 'time' },
     gender: { label: 'Gender', keys: p => [p.gender], order: byList(GENDER_ORDER), orderName: 'Men, then unisex', filter: 'gender' },
   };
   const HAY = new Map(LIST.map(p => [p.id, fold([p.name, p.brand, ...(p.perfumers || []), p.family || '', p.conc || '', String(p.year || ''),
@@ -1531,7 +1536,7 @@ const PHOTOS = {};
   const seasonsOf = p => { const mx = Math.max(...SEASON_ORDER.map(s => p.sv[s] || 0)) || 1; return SEASON_ORDER.filter(s => (p.sv[s] || 0) >= 0.7 * mx); };
   const lastWorn = p => S.history.filter(x => x.id === p.id).reduce((m, x) => Math.max(m, x.t), 0);
   const FILTERS = [
-    { k: 'kind', label: 'Niche / designer', hint: 'By house; niche houses make mainly perfume.', vals: p => [p.kind].filter(Boolean), order: byList(['Niche', 'Designer']), sum: v => v.toLowerCase() },
+    { k: 'kind', label: 'House type', hint: 'Niche or designer, by house; niche houses make mainly perfume.', vals: p => [p.kind].filter(Boolean), order: byList(['Niche', 'Designer']), sum: v => v.toLowerCase() },
     { k: 'brand', label: 'House', vals: p => [p.brand], order: alpha },
     { k: 'perfumer', label: 'Perfumer', vals: p => p.perfumers || [], order: alpha },
     { k: 'year', label: 'Year', vals: p => (p.year ? [String(p.year)] : []), order: (a, b) => alpha(b, a) },
@@ -1540,10 +1545,11 @@ const PHOTOS = {};
       section: v => (v.startsWith('main:') ? v.slice(5) : mainFam(v)),
       name: v => (v.startsWith('main:') ? `All ${v.slice(5)}` : v),
       sum: v => (v.startsWith('main:') ? `all ${v.slice(5)}` : v) },
-    { k: 'accord', label: 'Main accords', hint: 'Accords at 60% or more in the perfume.', vals: p => Object.entries(p.acc).filter(([, v]) => v >= 0.6).map(([a]) => a), order: alpha, name: cap, sum: v => v },
+    { k: 'accord', label: 'Accords', hint: 'The 5 strongest accords of each perfume.', vals: p => topAccords(p), order: alpha, name: cap, sum: v => v },
     { k: 'season', label: 'Season', hint: 'Seasons the perfume suits.', vals: p => seasonsOf(p), order: byList(SEASON_SHOW), name: cap, sum: v => v },
+    { k: 'time', label: 'Day or night', hint: 'From the day and night votes on Fragrantica: under 40% night is day, 60% or more is night.', vals: p => [dayNight(p)], order: byList(['day', 'both', 'night']), name: v => DN_NAME[v], sum: v => (v === 'both' ? 'day and night' : `for ${v}`) },
     { k: 'gender', label: 'Gender', vals: p => [p.gender].filter(Boolean), order: byList(GENDER_ORDER) },
-    { k: 'time', label: 'Day or night', more: true, vals: p => [p.nightShare >= 0.5 ? 'night' : 'day'], order: byList(['day', 'night']), name: v => (v === 'day' ? 'More for day' : 'More for night'), sum: v => `more for ${v}` },
+    { k: 'community', label: 'Community score', more: true, hint: 'Fragrantica rating, likes, value for money and number of votes, on 10.', vals: p => ['7', '7.5', '8'].filter(t => (p.community || 0) >= +t), order: alpha, name: v => `${v} or more`, sum: v => `community score ${v} or more` },
     { k: 'longevity', label: 'Longevity', more: true, vals: p => ['7', '8'].filter(t => (p.s.longevity || 0) >= +t), order: alpha, name: v => `${v} or more`, sum: v => `longevity ${v} or more` },
     { k: 'projection', label: 'Projection', more: true, vals: p => ['7', '8'].filter(t => (p.s.projection || 0) >= +t), order: alpha, name: v => `${v} or more`, sum: v => `projection ${v} or more` },
     { k: 'worn', label: 'Wear', more: true, vals: p => { const t = lastWorn(p); return [t && Date.now() - t < 30 * DAY ? 'recent' : 'rest']; }, order: byList(['rest', 'recent']), name: v => (v === 'rest' ? 'Not worn in 30 days' : 'Worn in 30 days'), sum: v => (v === 'rest' ? 'not worn in 30 days' : 'worn in 30 days') },
@@ -1556,7 +1562,7 @@ const PHOTOS = {};
 
   // sorting of the perfumes inside a group
   const PSORTS = {
-    score: { label: 'Best rated', cmp: byScore },
+    score: { label: 'Community score', cmp: byScore },
     name: { label: 'A to Z', cmp: (a, b) => alpha(a.name, b.name) },
     newest: { label: 'Newest', cmp: (a, b) => (b.year || 0) - (a.year || 0) || byScore(a, b) },
     lasting: { label: 'Longest lasting', cmp: (a, b) => (b.s.longevity || 0) - (a.s.longevity || 0) },
