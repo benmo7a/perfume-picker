@@ -3,7 +3,7 @@
 // from Fragrantica's image server and are kept in their own cache after the first view, so they show offline.
 const CACHE = 'perfume-picker-20261202-418610a3';
 const PHOTOS = 'perfume-photos-v1';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-sand-180.png', './icon-sand-512.png'];
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-midnight-180.png', './icon-midnight-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));

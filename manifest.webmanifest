@@ -8,12 +8,12 @@
  "theme_color": "#f2f2f4",
  "icons": [
   {
-   "src": "icon-sand-180.png",
+   "src": "icon-midnight-180.png",
    "sizes": "180x180",
    "type": "image/png"
   },
   {
-   "src": "icon-sand-512.png",
+   "src": "icon-midnight-512.png",
    "sizes": "512x512",
    "type": "image/png",
    "purpose": "any"
