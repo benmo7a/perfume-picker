@@ -1818,7 +1818,7 @@ const PHOTOS = {};
   }
   function renderFoot() {
     $('foot').replaceChildren(...[
-      h('p', {}, `${LIST.length} perfumes from Fragrance Collection.xlsx. Details and bottle photos from Fragrantica, read 24 to 30 Nov 2026. Built ${BUILT}.`),
+      h('p', {}, `${LIST.length} perfumes from Fragrance Collection.xlsx. Details and bottle photos from Fragrantica, read 24 to 30 Nov 2026; where Fragrantica names no perfumer, Parfumo's (marked "Parfumo", read 2 Dec 2026); where it gives no family, Scout's estimate from the main accords (marked "estimated"). Built ${BUILT}.`),
       h('p', {}, `Weather and city search from Open-Meteo when online; otherwise typical weather for ${CITIES.length} cities.`),
       storageOk ? null : h('p', {}, 'This viewer doesn’t let the page store data: “I wore it” and your answers are lost when you close it.'),
     ].filter(Boolean));
