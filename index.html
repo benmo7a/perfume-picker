@@ -735,7 +735,7 @@ const PHOTOS = {};
   }
 
   // Short reasons for a pick: the strongest criteria in words, and the weakest as the trade-off.
-  const LABEL = { mood: 'mood', style: 'distinctive', season: 'season', occasion: 'occasion', projection: 'projection', time: 'time of day', longevity: 'longevity', quality: 'community score' };
+  const LABEL = { mood: 'mood', style: 'distinctive', season: 'season', occasion: 'occasion', projection: 'projection', time: 'time of day', longevity: 'longevity', quality: 'reputation' };
   function reasons(r, q) {
     const items = Object.entries(r.c).filter(([, v]) => v != null).map(([k, v]) => ({ k, v, w: WEIGHTS[k] }));
     const strong = items.filter(x => x.v >= 0.75).sort((a, b) => b.w * b.v - a.w * a.v).slice(0, 3).map(x => x.k);
@@ -1075,7 +1075,7 @@ const PHOTOS = {};
       case 'projection': return `Projection ${p.s.projection}`;
       case 'longevity': return `Longevity ${p.s.longevity}`;
       case 'style': return q.style === 'distinctive' ? `Worn by few (${fmtInt(p.votes)} votes)` : `Crowd-pleaser (${p.s.mass})`;
-      case 'quality': return `Community score ${p.community}`;
+      case 'quality': return `Reputation ${p.community}`;
     }
     return null;
   }
@@ -1088,7 +1088,7 @@ const PHOTOS = {};
       case 'projection': return q.noticeable === 'skin' ? `projects more (${p.s.projection})` : q.noticeable === 'room' ? `projects less (${p.s.projection})` : `projection ${p.s.projection}`;
       case 'longevity': return `shorter longevity (${p.s.longevity})`;
       case 'style': return q.style === 'distinctive' ? `widely worn (${fmtInt(p.votes)} votes)` : `polarising (mass appeal ${p.s.mass})`;
-      case 'quality': return `community score ${p.community}, lower than most of your perfumes`;
+      case 'quality': return `reputation ${p.community}, lower than most of your perfumes`;
     }
     return null;
   }
@@ -1599,7 +1599,7 @@ const PHOTOS = {};
     { k: 'season', label: 'Season', hint: 'Seasons the perfume suits.', vals: p => seasonsOf(p), order: byList(SEASON_SHOW), name: cap, sum: v => v },
     { k: 'time', label: 'Day or night', hint: 'From the day and night votes on Fragrantica: under 40% night is day, 60% or more is night.', vals: p => [dayNight(p)], order: byList(['day', 'both', 'night']), name: v => DN_NAME[v], sum: v => (v === 'both' ? 'day and night' : `for ${v}`) },
     { k: 'gender', label: 'Gender', vals: p => [p.gender].filter(Boolean), order: byList(GENDER_ORDER) },
-    scoreBands('community', 'Community score', p => p.community, [7, 7.5, 8], 'Fragrantica rating, likes, value for money and number of votes, on 10.'),
+    scoreBands('community', 'Reputation', p => p.community, [7, 7.5, 8], 'Fragrantica rating, likes, value for money and number of votes, on 10.'),
     scoreBands('longevity', 'Longevity', p => p.s.longevity, [6, 7, 8], 'Fragrantica longevity votes on 10: 1 is very weak, 10 is eternal.'),
     scoreBands('projection', 'Projection', p => p.s.projection, [5.5, 6.5, 7.5], 'Fragrantica sillage votes on 10: 1 is a skin scent, 10 fills a room.'),
     { k: 'worn', label: 'Wear', more: true, vals: p => { const t = lastWorn(p); return [t && Date.now() - t < 30 * DAY ? 'recent' : 'rest']; }, order: byList(['rest', 'recent']), name: v => (v === 'rest' ? 'Not worn in 30 days' : 'Worn in 30 days'), sum: v => (v === 'rest' ? 'not worn in 30 days' : 'worn in 30 days') },
@@ -1614,7 +1614,7 @@ const PHOTOS = {};
 
   // sorting of the perfumes inside a group
   const PSORTS = {
-    score: { label: 'Community score', cmp: byScore },
+    score: { label: 'Reputation', cmp: byScore },
     name: { label: 'A to Z', cmp: (a, b) => alpha(a.name, b.name) },
     newest: { label: 'Newest', cmp: (a, b) => (b.year || 0) - (a.year || 0) || byScore(a, b) },
     lasting: { label: 'Longest lasting', cmp: (a, b) => (b.s.longevity || 0) - (a.s.longevity || 0) },
@@ -1869,7 +1869,7 @@ const PHOTOS = {};
     const gauge = (label, val, k, color) => (val == null ? null : h('div', { class: 'gauge', 'aria-label': `${label} ${val} out of 10, ${band(k, p).toLowerCase()}` },
       h('div', { class: 'ring' }, ring(val, color), h('b', {}, Number(val).toFixed(1))), h('span', { class: 'g-l' }, label), h('span', { class: 'g-b' }, band(k, p))));
     return h('div', { class: 'glance' }, when, h('div', { class: 'gauges' },
-      gauge('Community', p.community, 'community', '#a16207'),
+      gauge('Reputation', p.community, 'community', '#a16207'),
       gauge('Longevity', p.s.longevity, 'longevity', '#1f7a68'),
       gauge('Projection', p.s.projection, 'projection', '#6a4fb3')));
   }
