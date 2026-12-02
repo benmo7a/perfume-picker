@@ -78,7 +78,12 @@ body {
   font: 16px/1.4 var(--sans);
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
+  /* an app, not a document: no text selection or iPhone long-press menu, which fought with "hold to filter" */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
+input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 body.lock { overflow: hidden; }
 button, input { font: inherit; color: inherit; letter-spacing: inherit; }
 button { padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -1612,19 +1617,21 @@ const PHOTOS = {};
     });
   }
 
-  // a button that groups on a tap and opens its filter when held for half a second
+  // a button that groups on a tap and opens its filter when held (0.42 s, before Safari's own long press at about 0.5 s)
+  const unselect = () => { try { const s = window.getSelection(); if (s) s.removeAllRanges(); } catch (e) { /* nothing selected */ } };
   function holdButton(attrs, onTap, onHold, ...kids) {
     const b = h('button', Object.assign({ type: 'button' }, attrs), ...kids);
     let timer = null, held = false, x0 = 0, y0 = 0;
     b.addEventListener('pointerdown', e => {
       held = false; x0 = e.clientX; y0 = e.clientY;
-      timer = setTimeout(() => { held = true; timer = null; b.classList.remove('lit'); onHold(); }, 480);
+      timer = setTimeout(() => { held = true; timer = null; b.classList.remove('lit'); unselect(); onHold(); }, 420);
     });
     const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
     b.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) > 8 || Math.abs(e.clientY - y0) > 8) cancel(); });
-    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, cancel);
-    b.addEventListener('click', e => { if (held) { e.preventDefault(); held = false; return; } onTap(); });
-    b.addEventListener('contextmenu', e => { e.preventDefault(); if (!held) { cancel(); held = true; onHold(); } });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => { cancel(); if (held) unselect(); });
+    b.addEventListener('click', e => { if (held) { e.preventDefault(); held = false; unselect(); return; } onTap(); });
+    b.addEventListener('contextmenu', e => { e.preventDefault(); if (!held) { cancel(); held = true; unselect(); onHold(); } });
+    b.addEventListener('selectstart', e => e.preventDefault());
     return b;
   }
 
@@ -1762,6 +1769,9 @@ const PHOTOS = {};
   loadWeather();
   setInterval(() => { if (S.tab === 'today') { renderHero(); renderResults(); renderTabs(); } }, 5 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && (S.tab === 'today' || S.tab === 'trip')) loadWeather(); });
+
+  // the sheet that opens on a hold appears under the finger: no text selection inside it either
+  document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input, textarea')) e.preventDefault(); });
 
   // glass lights up under the finger and swells a little, like Liquid Glass controls
   let lit = null;
