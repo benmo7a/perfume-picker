@@ -1536,8 +1536,8 @@ const PHOTOS = {};
     { k: 'conc', label: 'Type', vals: p => [p.conc].filter(Boolean), order: byList(CONC_ORDER) },
     { k: 'family', label: 'Family', vals: p => (p.family ? [p.family, 'main:' + mainFam(p.family)] : []), order: alpha,
       section: v => (v.startsWith('main:') ? v.slice(5) : mainFam(v)),
-      name: v => (v.startsWith('main:') ? `All ${v.slice(5)}` : subFam(v) ? v : 'No sub-family'),
-      sum: v => (v.startsWith('main:') ? `all ${v.slice(5)}` : subFam(v) ? v : `${v} with no sub-family`) },
+      name: v => (v.startsWith('main:') ? `All ${v.slice(5)}` : v),
+      sum: v => (v.startsWith('main:') ? `all ${v.slice(5)}` : v) },
     { k: 'accord', label: 'Main accords', hint: 'Accords at 60% or more in the perfume.', vals: p => Object.entries(p.acc).filter(([, v]) => v >= 0.6).map(([a]) => a), order: alpha, name: cap, sum: v => v },
     { k: 'season', label: 'Season', hint: 'Seasons the perfume suits.', vals: p => seasonsOf(p), order: byList(SEASON_SHOW), name: cap, sum: v => v },
     { k: 'gender', label: 'Gender', vals: p => [p.gender].filter(Boolean), order: byList(GENDER_ORDER) },
@@ -1624,7 +1624,7 @@ const PHOTOS = {};
           // two levels (family): one block per main family, "All <family>" first, then its sub-families
           const sections = [...new Set(vals.map(F.section))].sort(alpha);
           return [head, ...sections.flatMap(s => {
-            // "All <family>" first, sub-families A to Z, "No sub-family" last; hidden when it is the only one
+            // "All <family>" first, sub-families A to Z, the family name alone last; hidden when it is the only one
             const rank = v => (v.startsWith('main:') ? 0 : subFam(v) ? 1 : 2);
             let mine = vals.filter(v => F.section(v) === s).sort((a, b) => rank(a) - rank(b) || alpha(a, b));
             if (mine.length === 2 && rank(mine[1]) === 2) mine = mine.slice(0, 1);
@@ -1749,7 +1749,7 @@ const PHOTOS = {};
     const names = [...subs.keys()].sort((a, b) => plain(a) - plain(b) || (E.gorder === 'size' ? subs.get(b).length - subs.get(a).length : 0) || alpha(a, b));
     const sub = p => (psort() === 'score' ? p.brand : subFor(p));
     box.replaceChildren(sorts, ...names.flatMap(n => [
-      h('div', { class: 'shelf-h' }, h('h3', {}, plain(n) ? (names.length > 1 ? 'No sub-family' : n) : n), h('span', {}, String(subs.get(n).length))),
+      h('div', { class: 'shelf-h' }, h('h3', {}, n), h('span', {}, String(subs.get(n).length))),
       h('div', { class: 'grid' }, ...subs.get(n).map(p => tile(p, sub(p)))),
     ]));
   }
