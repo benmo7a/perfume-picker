@@ -372,6 +372,7 @@ footer p { margin: 4px 0; }
 .tick { display: grid; place-items: center; flex: none; width: 24px; height: 24px; color: var(--accent); }
 .tick .icon { width: 20px; height: 20px; stroke-width: 2.6; }
 .lbl { margin: 20px 2px 8px; color: var(--ink-2); font-size: 14px; }
+.lbl.sm { margin: 16px 2px 7px; color: var(--ink); font-size: 14px; font-weight: 600; }
 .segrow { display: flex; gap: 2px; padding: 3px; border-radius: 14px; background: var(--fill); }
 .seg { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 4px 2px; border-radius: 11px; font-size: 14px; font-weight: 600; transition: background-color 0.2s; }
 .seg small { display: block; color: var(--ink-2); font-size: 10.5px; font-weight: 500; }
@@ -1112,9 +1113,10 @@ const PHOTOS = {};
     }
     if (S.tab === 'explore') {
       if (S.explore.open) {
-        const n = groupMembers().length, nf = filterWords().length;
+        const ms = groupMembers(), n = ms.length, nf = filterWords().length, sl = GROUPS[S.explore.by].sublevel;
+        const ns = sl && S.explore.open !== NOT_LISTED ? new Set(ms.map(sl)).size : 0;
         el.replaceChildren(h('p', { class: 'date' }, GROUPS[S.explore.by].label), title,
-          h('p', { class: 'line' }, `${n} perfume${n === 1 ? '' : 's'}${nf ? `, with ${nf} filter${nf === 1 ? '' : 's'}` : ''}`));
+          h('p', { class: 'line' }, `${n} perfume${n === 1 ? '' : 's'}${ns > 1 ? ` in ${ns} sub-families` : ''}${nf ? `, with ${nf} filter${nf === 1 ? '' : 's'}` : ''}`));
         return;
       }
       el.replaceChildren(title, h('p', { class: 'line' }, `${LIST.length} perfumes from ${new Set(LIST.map(p => p.brand)).size} houses`));
@@ -1497,6 +1499,9 @@ const PHOTOS = {};
   const SEASON_ORDER = ['spring', 'summer', 'fall', 'winter'];
   const bestSeason = p => SEASON_ORDER.reduce((m, s) => ((p.sv[s] || 0) > (p.sv[m] || 0) ? s : m), 'spring');
   const mainAccord = p => { const a = Object.entries(p.acc).sort((x, y) => y[1] - x[1])[0]; return a ? cap(a[0]) : null; };
+  // Fragrantica family names put the main family first: "Oriental Woody" is a sub-family of Oriental
+  const mainFam = f => (f ? f.split(' ')[0] : null);
+  const subFam = f => (f && f.includes(' ') ? f.slice(f.indexOf(' ') + 1) : '');
   // natural order of each grouping (agreed with Mohammed on 2 Dec 2026); "Largest groups first" is the other order
   const alpha = (a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
   const byList = list => (a, b) => {
@@ -1512,7 +1517,7 @@ const PHOTOS = {};
     perfumer: { label: 'Perfumer', keys: p => (p.perfumers && p.perfumers.length ? p.perfumers : [null]), order: alpha, orderName: 'A to Z', filter: 'perfumer' },
     year: { label: 'Year', keys: p => [p.year ? `${Math.floor(p.year / 10) * 10}s` : null], sub: p => `${p.brand}, ${p.year}`, order: (a, b) => alpha(b, a), orderName: 'Newest first', filter: 'year' },
     conc: { label: 'Type', keys: p => [p.conc], order: byList(CONC_ORDER), orderName: 'Strongest first', filter: 'conc' },
-    family: { label: 'Family', keys: p => [p.family], order: alpha, orderName: 'A to Z', filter: 'family' },
+    family: { label: 'Family', keys: p => [mainFam(p.family)], sub: p => subFam(p.family) || p.brand, order: alpha, orderName: 'A to Z', filter: 'family', sublevel: p => p.family },
     accord: { label: 'Main accord', keys: p => [mainAccord(p)], order: alpha, orderName: 'A to Z', filter: 'accord' },
     season: { label: 'Season', keys: p => [cap(bestSeason(p))], order: byList(SEASON_SHOW.map(cap)), orderName: 'Fall to summer', filter: 'season' },
     gender: { label: 'Gender', keys: p => [p.gender], order: byList(GENDER_ORDER), orderName: 'Men, then unisex', filter: 'gender' },
@@ -1529,7 +1534,10 @@ const PHOTOS = {};
     { k: 'perfumer', label: 'Perfumer', vals: p => p.perfumers || [], order: alpha },
     { k: 'year', label: 'Year', vals: p => (p.year ? [String(p.year)] : []), order: (a, b) => alpha(b, a) },
     { k: 'conc', label: 'Type', vals: p => [p.conc].filter(Boolean), order: byList(CONC_ORDER) },
-    { k: 'family', label: 'Family', vals: p => [p.family].filter(Boolean), order: alpha },
+    { k: 'family', label: 'Family', vals: p => (p.family ? [p.family, 'main:' + mainFam(p.family)] : []), order: alpha,
+      section: v => (v.startsWith('main:') ? v.slice(5) : mainFam(v)),
+      name: v => (v.startsWith('main:') ? `All ${v.slice(5)}` : subFam(v) ? v : 'No sub-family'),
+      sum: v => (v.startsWith('main:') ? `all ${v.slice(5)}` : subFam(v) ? v : `${v} with no sub-family`) },
     { k: 'accord', label: 'Main accords', hint: 'Accords at 60% or more in the perfume.', vals: p => Object.entries(p.acc).filter(([, v]) => v >= 0.6).map(([a]) => a), order: alpha, name: cap, sum: v => v },
     { k: 'season', label: 'Season', hint: 'Seasons the perfume suits.', vals: p => seasonsOf(p), order: byList(SEASON_SHOW), name: cap, sum: v => v },
     { k: 'gender', label: 'Gender', vals: p => [p.gender].filter(Boolean), order: byList(GENDER_ORDER) },
@@ -1609,9 +1617,19 @@ const PHOTOS = {};
           for (const p of LIST) for (const v of new Set(F.vals(p))) counts.set(v, (counts.get(v) || 0) + 1);
           const vals = [...counts.keys()].sort(F.order);
           const on = E.f[k] || [];
-          return [keys.length > 1 ? h('div', { class: 'lbl' }, F.label) : h('div', { style: 'height:14px' }), h('div', { class: 'togs' }, ...vals.map(v =>
-            h('button', { type: 'button', class: 'tog', 'aria-pressed': on.includes(v) ? 'true' : 'false', onclick: () => toggle(k, v) },
-              (F.name || String)(v), h('small', {}, String(counts.get(v))))))];
+          const tog = v => h('button', { type: 'button', class: 'tog', 'aria-pressed': on.includes(v) ? 'true' : 'false', onclick: () => toggle(k, v) },
+            (F.name || String)(v), h('small', {}, String(counts.get(v))));
+          const head = keys.length > 1 ? h('div', { class: 'lbl' }, F.label) : h('div', { style: 'height:14px' });
+          if (!F.section) return [head, h('div', { class: 'togs' }, ...vals.map(tog))];
+          // two levels (family): one block per main family, "All <family>" first, then its sub-families
+          const sections = [...new Set(vals.map(F.section))].sort(alpha);
+          return [head, ...sections.flatMap(s => {
+            // "All <family>" first, sub-families A to Z, "No sub-family" last; hidden when it is the only one
+            const rank = v => (v.startsWith('main:') ? 0 : subFam(v) ? 1 : 2);
+            let mine = vals.filter(v => F.section(v) === s).sort((a, b) => rank(a) - rank(b) || alpha(a, b));
+            if (mine.length === 2 && rank(mine[1]) === 2) mine = mine.slice(0, 1);
+            return [h('div', { class: 'lbl sm' }, s), h('div', { class: 'togs' }, ...mine.map(tog))];
+          })];
         }),
         h('div', { class: 'sheet-foot' },
           h('button', { type: 'button', class: 'btn plain', onclick: () => { for (const k of keys) delete E.f[k]; save(); renderHero(); renderResults(); refresh(); } }, 'Clear'),
@@ -1719,11 +1737,21 @@ const PHOTOS = {};
   }
 
   function renderGroup(box) {
-    const E = S.explore, ps = groupMembers();
+    const E = S.explore, ps = groupMembers(), g = GROUPS[E.by];
     const sorts = h('div', { class: 'chips' }, ...Object.entries(PSORTS).filter(([, s]) => !s.only || s.only()).map(([k, s]) =>
       h('button', { type: 'button', class: 'chip' + (psort() === k ? ' on' : ''), 'aria-pressed': psort() === k ? 'true' : 'false', onclick: () => { E.psort = k; save(); renderResults(); } }, s.label)));
-    box.replaceChildren(sorts, ps.length ? h('div', { class: 'grid' }, ...ps.map(p => tile(p, subFor(p))))
-      : h('p', { class: 'empty' }, 'No perfume in this group matches the filters.'));
+    if (!ps.length) { box.replaceChildren(sorts, h('p', { class: 'empty' }, 'No perfume in this group matches the filters.')); return; }
+    if (!g.sublevel || E.open === NOT_LISTED) { box.replaceChildren(sorts, h('div', { class: 'grid' }, ...ps.map(p => tile(p, subFor(p))))); return; }
+    // second level (family): one section per sub-family, in the same order as the groups
+    const subs = new Map();
+    for (const p of ps) { const k = g.sublevel(p); if (!subs.has(k)) subs.set(k, []); subs.get(k).push(p); }
+    const plain = n => !subFam(n);
+    const names = [...subs.keys()].sort((a, b) => plain(a) - plain(b) || (E.gorder === 'size' ? subs.get(b).length - subs.get(a).length : 0) || alpha(a, b));
+    const sub = p => (psort() === 'score' ? p.brand : subFor(p));
+    box.replaceChildren(sorts, ...names.flatMap(n => [
+      h('div', { class: 'shelf-h' }, h('h3', {}, plain(n) ? (names.length > 1 ? 'No sub-family' : n) : n), h('span', {}, String(subs.get(n).length))),
+      h('div', { class: 'grid' }, ...subs.get(n).map(p => tile(p, sub(p)))),
+    ]));
   }
 
   // ---------- one perfume ----------
