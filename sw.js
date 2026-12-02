@@ -26,8 +26,11 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (u.origin !== location.origin) return;
+  // the page itself is always checked with the server (GitHub lets browsers reuse it for 10 minutes otherwise);
+  // the server answers "not modified" when nothing changed, so this costs little
+  const page = e.request.mode === 'navigate' || /\/(index\.html)?$|\.webmanifest$/.test(u.pathname);
   e.respondWith(
-    fetch(e.request)
+    (page ? fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(e.request))
       .then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
       .catch(() => caches.match(e.request).then(m => m || caches.match('./index.html')))
   );
