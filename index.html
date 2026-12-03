@@ -456,7 +456,7 @@ footer p { margin: 4px 0; }
 .tile.wish .thumb { opacity: 0.55; filter: grayscale(0.75); }
 .tile.wish .pname, .tile.wish .sub { color: var(--ink-3); }
 .dt.wish .photo { opacity: 0.6; filter: grayscale(0.6); }
-.meta.wishnote { display: inline-flex; align-items: center; gap: 5px; }
+.meta.wishnote { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .meta.wishnote .icon { width: 16px; height: 16px; }
 
 </style>
@@ -761,13 +761,18 @@ const PHOTOS = {};
 (function () {
   'use strict';
   const P = window.Picker;
-  const LIST = P.prepare(PERFUMES.map(p => Object.assign({}, p)));
+  const KEY = 'perfumePicker.v1';
+  // wishlist perfumes marked "I bought it" on this phone (id -> time, Mohammed 3 Dec 2026): they count as owned here
+  // (Today, Trip, Worn, Owned filter) until the workbook's Status says Owned; "Undo" puts one back on the wishlist
+  const BOUGHT = (() => { try { const b = (JSON.parse(localStorage.getItem(KEY) || 'null') || {}).bought; return b && typeof b === 'object' ? b : {}; } catch (e) { return {}; } })();
+  const WL = typeof WISHLIST !== 'undefined' ? WISHLIST : [];
+  const LIST = P.prepare([...PERFUMES.map(p => Object.assign({}, p)), ...WL.filter(p => BOUGHT[p.id]).map(p => Object.assign({}, p, { localBought: true }))]
+    .map(p => (BOUGHT[p.id] ? Object.assign(p, { bought: BOUGHT[p.id] }) : p)));
   const BY_ID = new Map(LIST.map(p => [p.id, p]));
   // the wishlist: perfumes Mohammed wants to buy (2 Dec 2026). They are on the Collection screen (greyed, Owned / Wishlist
   // filter) but never in Today, Trip or Worn, which use LIST, the perfumes he owns
-  const WISH = P.prepare((typeof WISHLIST !== 'undefined' ? WISHLIST : []).map(p => Object.assign({}, p, { wish: true })));
+  const WISH = P.prepare(WL.filter(p => !BOUGHT[p.id]).map(p => Object.assign({}, p, { wish: true })));
   const ALL = [...LIST, ...WISH];
-  const KEY = 'perfumePicker.v1';
   const DAY = 864e5;
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -892,7 +897,7 @@ const PHOTOS = {};
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } })();
   function save() {
     if (!storageOk) return;
-    try { localStorage.setItem(KEY, JSON.stringify({ tab: S.tab, city: S.city, today: S.today, trip: S.trip, glass: S.glass, explore: { by: S.explore.by, f: S.explore.f, gorder: S.explore.gorder, psort: S.explore.psort }, history: S.history.slice(-300) })); } catch (e) { /* full or blocked */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ tab: S.tab, city: S.city, today: S.today, trip: S.trip, glass: S.glass, explore: { by: S.explore.by, f: S.explore.f, gorder: S.explore.gorder, psort: S.explore.psort }, bought: BOUGHT, history: S.history.slice(-300) })); } catch (e) { /* full or blocked */ }
   }
 
   // ---------- cities ----------
@@ -1959,8 +1964,10 @@ const PHOTOS = {};
       ].filter(([, v]) => v != null && v !== '');
       const worn = wornLabel(p);
       const bars = accordBars(p), pyr = pyramid(p);
+      const bought = p.bought ? h('div', { class: 'meta wishnote' }, icon('bag'), `Bought ${shortDate(iso(new Date(p.bought)))}${p.localBought ? ', marked on this phone. ' : ''}`,
+        p.localBought ? h('button', { type: 'button', class: 'linkbtn', onclick: () => setBought(p, false) }, 'Undo') : null) : null;
       return [
-        h('div', { class: 'dt' + (p.wish ? ' wish' : '') }, photo(p, 'photo', true), h('div', { class: 'pname' }, p.name), h('div', { class: 'meta' }, metaLine(p)), p.wish ? h('div', { class: 'meta wishnote' }, icon('heart'), 'On your wishlist') : null, worn ? h('div', { class: 'meta' }, worn) : null),
+        h('div', { class: 'dt' + (p.wish ? ' wish' : '') }, photo(p, 'photo', true), h('div', { class: 'pname' }, p.name), h('div', { class: 'meta' }, metaLine(p)), p.wish ? h('div', { class: 'meta wishnote' }, icon('heart'), 'On your wishlist') : null, bought, worn ? h('div', { class: 'meta' }, worn) : null),
         bars ? h('div', { class: 'lbl' }, 'Main accords') : null, bars,
         pyr ? h('div', { class: 'lbl' }, 'Notes') : null, pyr,
         h('div', { class: 'lbl' }, 'When to wear and scores'), glance(p),
@@ -1968,10 +1975,19 @@ const PHOTOS = {};
         sims.length ? h('div', { class: 'lbl' }, 'Similar in your collection') : null,
         sims.length ? h('div', { class: 'shelf' }, ...sims.map(s => tile(s, s.brand, null, true))) : null,
         h('div', { class: 'sheet-foot' }, fragranticaBtn(p),
-          p.wish ? null : wornToday(p) ? h('span', { class: 'btn done' }, icon('check'), 'Worn today')
+          p.wish ? (storageOk ? h('button', { type: 'button', class: 'btn primary', onclick: () => setBought(p, true) }, icon('bag'), 'I bought it') : null)
+            : wornToday(p) ? h('span', { class: 'btn done' }, icon('check'), 'Worn today')
             : h('button', { type: 'button', class: 'btn primary', onclick: () => { wear(p); refresh(); } }, icon('check'), 'I wore it')),
       ];
     });
+  }
+  // "I bought it" / "Undo": saved on the phone, then the page reloads so the perfume's scores are worked out among the
+  // owned perfumes (or the wishlist again), and its sheet opens again
+  function setBought(p, on) {
+    if (on) BOUGHT[p.id] = Date.now(); else delete BOUGHT[p.id];
+    save();
+    try { sessionStorage.setItem('pp.reopen', String(p.id)); } catch (e) { /* the sheet just won't reopen */ }
+    location.reload();
   }
 
   // ---------- tab bar, footer ----------
@@ -2010,6 +2026,10 @@ const PHOTOS = {};
 
   // ---------- start ----------
   renderAll();
+  try {
+    const r = sessionStorage.getItem('pp.reopen');
+    if (r) { sessionStorage.removeItem('pp.reopen'); const p = ALL.find(x => String(x.id) === r); if (p) openDetail(p); }
+  } catch (e) { /* no session storage */ }
   loadWeather();
   setInterval(() => { if (S.tab === 'today') { renderHero(); renderResults(); renderTabs(); } }, 5 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && (S.tab === 'today' || S.tab === 'trip')) loadWeather(); });
