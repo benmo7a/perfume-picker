@@ -373,6 +373,8 @@ footer p { margin: 4px 0; }
 .tick .icon { width: 20px; height: 20px; stroke-width: 2.6; }
 .lbl { margin: 20px 2px 8px; color: var(--ink-2); font-size: 14px; }
 .lbl.sm { margin: 16px 2px 7px; color: var(--ink); font-size: 14px; font-weight: 600; }
+/* section titles of the perfume sheet (Main accords, Notes, When to wear and scores, Similar): Mohammed, 3 Dec 2026 */
+.lbl.sec { margin: 28px 2px 12px; color: var(--ink); font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
 .segrow { display: flex; gap: 2px; padding: 3px; border-radius: 14px; background: var(--fill); }
 .seg { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 4px 2px; border-radius: 11px; font-size: 14px; font-weight: 600; transition: background-color 0.2s; }
 .seg small { display: block; color: var(--ink-2); font-size: 10.5px; font-weight: 500; }
@@ -410,7 +412,7 @@ footer p { margin: 4px 0; }
 .acc { display: flex; align-items: center; justify-content: center; height: 30px; padding: 0 10px; overflow: hidden; border-radius: 0 0 10px 0; font-size: 15px; font-weight: 500; letter-spacing: 0; white-space: nowrap; text-overflow: ellipsis; }
 .pyr { text-align: left; }
 .tier + .tier { margin-top: 12px; }
-.tier-h { margin: 0 2px 7px; color: var(--ink-2); font-size: 13px; }
+.tier-h { margin: 0 2px 7px; color: var(--ink-2); font-size: 11.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
 .notes { display: flex; flex-wrap: wrap; gap: 6px; }
 .note { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 3px 12px 3px 3px; border-radius: 999px; background: var(--fill); font-size: 14px; }
 .note.nopic { padding-left: 12px; }
@@ -1968,11 +1970,11 @@ const PHOTOS = {};
         p.localBought ? h('button', { type: 'button', class: 'linkbtn', onclick: () => setBought(p, false) }, 'Undo') : null) : null;
       return [
         h('div', { class: 'dt' + (p.wish ? ' wish' : '') }, photo(p, 'photo', true), h('div', { class: 'pname' }, p.name), h('div', { class: 'meta' }, metaLine(p)), p.wish ? h('div', { class: 'meta wishnote' }, icon('heart'), 'On your wishlist') : null, bought, worn ? h('div', { class: 'meta' }, worn) : null),
-        bars ? h('div', { class: 'lbl' }, 'Main accords') : null, bars,
-        pyr ? h('div', { class: 'lbl' }, 'Notes') : null, pyr,
-        h('div', { class: 'lbl' }, 'When to wear and scores'), glance(p),
+        bars ? h('div', { class: 'lbl sec' }, 'Main accords') : null, bars,
+        pyr ? h('div', { class: 'lbl sec' }, 'Notes') : null, pyr,
+        h('div', { class: 'lbl sec' }, 'When to wear and scores'), glance(p),
         h('dl', { class: 'dl' }, ...facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v))))),
-        sims.length ? h('div', { class: 'lbl' }, 'Similar in your collection') : null,
+        sims.length ? h('div', { class: 'lbl sec' }, 'Similar in your collection') : null,
         sims.length ? h('div', { class: 'shelf' }, ...sims.map(s => tile(s, s.brand, null, true))) : null,
         h('div', { class: 'sheet-foot' }, fragranticaBtn(p),
           p.wish ? (storageOk ? h('button', { type: 'button', class: 'btn primary', onclick: () => setBought(p, true) }, icon('bag'), 'I bought it') : null)
