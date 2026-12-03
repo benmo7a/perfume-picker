@@ -455,9 +455,6 @@ footer p { margin: 4px 0; }
 /* wishlist perfumes on the Collection screen: a bit greyed (2 Dec 2026) */
 .tile.wish .thumb { opacity: 0.55; filter: grayscale(0.75); }
 .tile.wish .pname, .tile.wish .sub { color: var(--ink-3); }
-.owntogs { display: flex; gap: 8px; margin-top: 12px; }
-.owntogs .tog { min-height: 34px; }
-.owntogs .tog.wishtog[aria-pressed="true"] { background: var(--ink-2); }
 .dt.wish .photo { opacity: 0.6; filter: grayscale(0.6); }
 .meta.wishnote { display: inline-flex; align-items: center; gap: 5px; }
 .meta.wishnote .icon { width: 16px; height: 16px; }
@@ -924,7 +921,7 @@ const PHOTOS = {};
     tripWeatherOverride: null,
     history: Array.isArray(saved.history) ? saved.history.filter(x => BY_ID.has(x.id)) : [],
     glass: typeof saved.glass === 'number' ? Math.max(0, Math.min(1, saved.glass)) : 0.4,
-    explore: Object.assign({ by: 'brand', f: {}, gorder: 'order', psort: 'score' }, saved.explore || {}, { q: '', open: null }),
+    explore: Object.assign({ by: 'brand', f: {}, gorder: 'order', psort: 'score' }, saved.explore || {}, { q: '', path: [] }),
     weather: { status: 'idle' },
     tripWeather: { status: 'idle' },
   };
@@ -933,11 +930,14 @@ const PHOTOS = {};
   const mode = () => (S.tab === 'trip' ? 'trip' : 'today');
   const A = () => (mode() === 'trip' ? S.trip : S.today);
   const cityNow = () => (mode() === 'trip' ? S.trip.city : S.city);
-  // the Collection screen shows the owned perfumes and the wishlist: ES() is its state, EL() its perfumes
+  // the Collection screen shows the owned perfumes and the wishlist: ES() is its state, EL() its perfumes.
+  // Opened groups form a path of levels { g: grouping that made the group, name, by: grouping inside it (null = plain
+  // list), q: search }; each level has the Collection's grouping chips, filters and search, applied to its perfumes.
   const SHELF_NAME = { explore: 'Collection' };
   const isShelf = t => t === 'explore';
   const ES = () => S.explore;
   const EL = () => ALL;
+  const lvl = () => { const P = S.explore.path; return P.length ? P[P.length - 1] : null; };
 
   // ---------- weather (Open-Meteo; typical values from CITIES when offline or too far ahead) ----------
   async function getJSON(url) {
@@ -1142,35 +1142,20 @@ const PHOTOS = {};
   }
   function headTitle() {
     if (S.tab === 'worn') return 'Worn';
-    if (isShelf(S.tab)) return ES().open || SHELF_NAME[S.tab];
+    if (isShelf(S.tab)) return lvl() ? lvl().name : SHELF_NAME[S.tab];
     const c = cityNow();
     return S.tab === 'trip' ? `Trip to ${c.name}` : `${todayQuery().time === 'night' ? 'Tonight' : 'Today'} in ${c.name}`;
   }
   function renderHero() { renderTop(); renderHead(); }
-  // Owned / Wishlist: both on by default (no filter); a tap hides or shows one; the last one shown stays on
-  function ownToggles() {
-    if (!WISH.length) return null;
-    const f = S.explore.f.own || [];
-    const on = v => !f.length || f.includes(v);
-    const tap = v => {
-      const cur = ['owned', 'wish'].filter(on);
-      const i = cur.indexOf(v);
-      if (i >= 0) { if (cur.length === 1) return; cur.splice(i, 1); } else cur.push(v);
-      S.explore.f.own = cur.length === 2 ? [] : cur;
-      save(); renderAll();
-    };
-    return h('div', { class: 'owntogs', role: 'group', 'aria-label': 'Show owned perfumes, wishlist or both' },
-      ...[['owned', 'Owned', LIST.length], ['wish', 'Wishlist', WISH.length]].map(([v, label, n]) =>
-        h('button', { type: 'button', class: 'tog' + (v === 'wish' ? ' wishtog' : ''), 'aria-pressed': on(v) ? 'true' : 'false', onclick: () => tap(v) }, label, h('small', {}, String(n)))));
-  }
   function renderTop() {
     let left = h('span', { class: 'spacer' }), right = h('span', { class: 'spacer' });
     if (S.tab === 'today' || S.tab === 'trip') {
       const today = S.tab === 'today';
       left = h('button', { type: 'button', class: 'city lg', onclick: openCitySheet, 'aria-label': 'Change city' }, icon('pin'), h('span', {}, cityNow().name), icon('chev'));
       right = h('button', { type: 'button', class: 'iconbtn lg', onclick: today ? openAdjustSheet : openTripWeatherSheet, 'aria-label': today ? 'Season, time, weather and glass' : 'Trip weather and glass' }, icon('sliders'));
-    } else if (isShelf(S.tab) && ES().open) {
-      left = h('button', { type: 'button', class: 'city lg', onclick: closeGroup, 'aria-label': `Back to the ${SHELF_NAME[S.tab].toLowerCase()}` }, icon('back'), h('span', {}, SHELF_NAME[S.tab]));
+    } else if (isShelf(S.tab) && lvl()) {
+      const P = ES().path, back = P.length > 1 ? P[P.length - 2].name : SHELF_NAME[S.tab];
+      left = h('button', { type: 'button', class: 'city lg', onclick: closeGroup, 'aria-label': `Back to ${back}` }, icon('back'), h('span', {}, back));
     }
     const short = S.tab === 'today' ? (todayQuery().time === 'night' ? 'Tonight' : 'Today') : S.tab === 'trip' ? 'Packing' : headTitle();
     $('topbar').replaceChildren(left, h('div', { class: 'top-title' }, short), right);
@@ -1184,16 +1169,19 @@ const PHOTOS = {};
       return;
     }
     if (isShelf(S.tab)) {
-      const E = ES(), L = EL();
-      if (E.open) {
-        const ms = groupMembers(), n = ms.length, nf = filterWords().length, sl = GROUPS[E.by].sublevel;
-        const ns = sl && E.open !== NOT_LISTED ? new Set(ms.map(sl)).size : 0;
-        el.replaceChildren(h('p', { class: 'date' }, GROUPS[E.by].label), title,
-          h('p', { class: 'line' }, `${n} perfume${n === 1 ? '' : 's'}${ns > 1 ? ` in ${ns} ${GROUPS[E.by].subName || 'sub-families'}` : ''}${nf ? `, with ${nf} filter${nf === 1 ? '' : 's'}` : ''}`));
+      const E = ES(), L = lvl();
+      if (L) {
+        const ms = scope().filter(passes), n = ms.length, nf = filterWords().length, by = curBy();
+        const ng = by && L.name !== NOT_LISTED ? grouped(ms, by).names.length : 0;
+        const above = E.path.length > 1 ? E.path.slice(0, -1).map(s => s.name).join(' › ') : GROUPS[L.g].label;
+        el.replaceChildren(h('p', { class: 'date' }, above), title,
+          h('p', { class: 'line' }, `${n} perfume${n === 1 ? '' : 's'}${ng > 1 ? ` in ${ng} ${GROUPS[by].unit}` : ''}${nf ? `, with ${nf} filter${nf === 1 ? '' : 's'}` : ''}`));
         return;
       }
-      const nh = new Set(L.map(p => p.brand)).size;
-      el.replaceChildren(title, h('p', { class: 'line' }, `${L.length} perfume${L.length === 1 ? '' : 's'} from ${nh} house${nh === 1 ? '' : 's'}`), ownToggles());
+      const base = EL().filter(ownOk), nh = new Set(base.map(p => p.brand)).size, own = ownSel();
+      const what = !WISH.length || ownDefault() ? `${LIST.length} perfumes`
+        : own.length === 2 ? `${LIST.length} owned and ${WISH.length} on the wishlist,` : `${WISH.length} on the wishlist,`;
+      el.replaceChildren(title, h('p', { class: 'line' }, `${what} from ${nh} house${nh === 1 ? '' : 's'}`));
       return;
     }
     if (S.tab === 'today') {
@@ -1589,18 +1577,22 @@ const PHOTOS = {};
   const TYPE_ORDER = ['Extrait', 'Absolu', 'Elixir', 'Parfum Intense', 'Eau de Parfum', 'Eau de Toilette'];
   const SEASON_SHOW = ['fall', 'winter', 'spring', 'summer'];
   const GENDER_ORDER = ['Men', 'Unisex', 'Women'];
+  // child: the grouping a group of this kind opens with (niche / designer: houses; a family: its sub-families);
+  // without one a group opens as a plain list. subfamily is the Family chip inside a family.
   const GROUPS = {
-    kind: { label: 'House type', keys: p => [p.kind], order: byList(['Niche', 'Designer']), orderName: 'Niche, then designer', filter: 'kind', sublevel: p => p.brand, subName: 'houses' },
-    brand: { label: 'House', keys: p => [p.brand], sub: p => String(p.year || ''), order: alpha, orderName: 'A to Z', filter: 'brand' },
-    perfumer: { label: 'Perfumer', keys: p => (p.perfumers && p.perfumers.length ? p.perfumers : [null]), order: alpha, orderName: 'A to Z', filter: 'perfumer' },
-    year: { label: 'Year', keys: p => [p.year ? `${Math.floor(p.year / 10) * 10}s` : null], sub: p => `${p.brand}, ${p.year}`, order: (a, b) => alpha(b, a), orderName: 'Newest first', filter: 'year' },
-    conc: { label: 'Type', keys: p => [p.type], sub: p => (p.conc && !['EDP', 'EDT'].includes(p.conc) && p.conc !== p.type ? `${p.brand}, ${p.conc}` : p.brand), order: byList(TYPE_ORDER), orderName: 'Strongest first', filter: 'conc' },
-    family: { label: 'Family', keys: p => [mainFam(p.family)], sub: p => subFam(p.family) || p.brand, order: alpha, orderName: 'A to Z', filter: 'family', sublevel: p => p.family },
+    kind: { label: 'House type', keys: p => [p.kind], order: byList(['Niche', 'Designer']), orderName: 'Niche, then designer', filter: 'kind', child: 'brand', unit: 'house types' },
+    brand: { label: 'House', keys: p => [p.brand], sub: p => String(p.year || ''), order: alpha, orderName: 'A to Z', filter: 'brand', unit: 'houses' },
+    perfumer: { label: 'Perfumer', multi: true, keys: p => (p.perfumers && p.perfumers.length ? p.perfumers : [null]), order: alpha, orderName: 'A to Z', filter: 'perfumer', unit: 'perfumers' },
+    year: { label: 'Year', keys: p => [p.year ? `${Math.floor(p.year / 10) * 10}s` : null], sub: p => `${p.brand}, ${p.year}`, order: (a, b) => alpha(b, a), orderName: 'Newest first', filter: 'year', unit: 'decades' },
+    conc: { label: 'Type', keys: p => [p.type], sub: p => (p.conc && !['EDP', 'EDT'].includes(p.conc) && p.conc !== p.type ? `${p.brand}, ${p.conc}` : p.brand), order: byList(TYPE_ORDER), orderName: 'Strongest first', filter: 'conc', unit: 'types' },
+    family: { label: 'Family', keys: p => [mainFam(p.family)], sub: p => subFam(p.family) || p.brand, order: alpha, orderName: 'A to Z', filter: 'family', child: 'subfamily', unit: 'families' },
+    // a family's own name (no sub-family) first, then its sub-families A to Z
+    subfamily: { label: 'Family', hidden: true, keys: p => [p.family], sub: p => p.brand, order: (a, b) => (!subFam(b)) - (!subFam(a)) || alpha(a, b), orderName: 'A to Z', filter: 'family', child: null, unit: 'sub-families' },
     // a perfume appears under each of its 5 strongest accords
-    accord: { label: 'Accords', keys: p => topAccords(p).map(cap), order: alpha, orderName: 'A to Z', filter: 'accord' },
-    season: { label: 'Season', keys: p => [cap(bestSeason(p))], order: byList(SEASON_SHOW.map(cap)), orderName: 'Fall to summer', filter: 'season' },
-    time: { label: 'Day or night', keys: p => [DN_NAME[dayNight(p)]], sub: p => `${round(p.nightShare * 100)}% night`, order: byList(['Day', 'Day and night', 'Night']), orderName: 'Day to night', filter: 'time' },
-    gender: { label: 'Gender', keys: p => [p.gender], order: byList(GENDER_ORDER), orderName: 'Men, then unisex', filter: 'gender' },
+    accord: { label: 'Accords', multi: true, keys: p => topAccords(p).map(cap), order: alpha, orderName: 'A to Z', filter: 'accord', unit: 'accords' },
+    season: { label: 'Season', keys: p => [cap(bestSeason(p))], order: byList(SEASON_SHOW.map(cap)), orderName: 'Fall to summer', filter: 'season', unit: 'seasons' },
+    time: { label: 'Day or night', keys: p => [DN_NAME[dayNight(p)]], sub: p => `${round(p.nightShare * 100)}% night`, order: byList(['Day', 'Day and night', 'Night']), orderName: 'Day to night', filter: 'time', unit: 'groups' },
+    gender: { label: 'Gender', keys: p => [p.gender], order: byList(GENDER_ORDER), orderName: 'Men, then unisex', filter: 'gender', unit: 'groups' },
   };
   const HAY = new Map(ALL.map(p => [p.id, fold([p.name, p.brand, ...(p.perfumers || []), p.family || '', p.conc || '', p.type || '', String(p.year || ''),
     ...['top', 'heart', 'base'].flatMap(k => p.notes[k] || []), ...Object.keys(p.acc)].join(' | '))]));
@@ -1625,7 +1617,7 @@ const PHOTOS = {};
       vals: p => [of(get(p))].filter(Boolean), order: byList(vals), name, sum: v => `${lower(name(v))} ${lower(label)}` };
   }
   const FILTERS = [
-    { k: 'own', label: 'Owned or wishlist', vals: p => [p.wish ? 'wish' : 'owned'], order: byList(['owned', 'wish']), name: v => (v === 'wish' ? 'Wishlist' : 'Owned'), sum: v => (v === 'wish' ? 'wishlist' : 'owned') },
+    { k: 'own', label: 'Owned or wishlist', more: true, hint: 'Owned perfumes, the wishlist, or both. Owned only unless you choose otherwise.', vals: p => [p.wish ? 'wish' : 'owned'], order: byList(['owned', 'wish']), name: v => (v === 'wish' ? 'Wishlist' : 'Owned'), sum: v => (v === 'wish' ? 'wishlist' : 'owned') },
     { k: 'kind', label: 'House type', hint: 'Niche or designer, by house; niche houses make mainly perfume.', vals: p => [p.kind].filter(Boolean), order: byList(['Niche', 'Designer']), sum: v => v.toLowerCase() },
     { k: 'brand', label: 'House', vals: p => [p.brand], order: alpha },
     { k: 'perfumer', label: 'Perfumer', vals: p => p.perfumers || [], order: alpha },
@@ -1653,10 +1645,26 @@ const PHOTOS = {};
     st.f.conc = [...new Set(st.f.conc.map(v => OLD_TYPE[v] || v).filter(v => TYPE_ORDER.includes(v)))];
   }
   }
-  const activeFilters = () => Object.entries(ES().f).filter(([k, vs]) => FBY[k] && vs && vs.length);
-  const passes = p => activeFilters().every(([k, vs]) => { const pv = FBY[k].vals(p); return vs.some(v => pv.includes(v)); });
+  // Owned or wishlist: Owned only by default (Mohammed, 3 Dec 2026); Owned, Wishlist or both can be chosen, never none.
+  // It is not counted in the filter summary (the header says what is shown) and counts in the More badge only when changed.
+  const ownSel = () => { const f = (ES().f.own || []).filter(v => v === 'owned' || v === 'wish'); return WISH.length && f.length ? f : ['owned']; };
+  const ownDefault = () => { const o = ownSel(); return o.length === 1 && o[0] === 'owned'; };
+  const ownOk = p => ownSel().includes(p.wish ? 'wish' : 'owned');
+  const activeFilters = () => Object.entries(ES().f).filter(([k, vs]) => k !== 'own' && FBY[k] && vs && vs.length);
+  const passes = p => ownOk(p) && activeFilters().every(([k, vs]) => { const pv = FBY[k].vals(p); return vs.some(v => pv.includes(v)); });
   const filterWords = () => activeFilters().flatMap(([k, vs]) => vs.map(v => (FBY[k].sum || FBY[k].name || String)(v)));
-  const nChosen = keys => keys.reduce((t, k) => t + ((ES().f[k] || []).filter(() => FBY[k]).length), 0);
+  const nChosen = keys => keys.reduce((t, k) => t + (k === 'own' ? (ownDefault() ? 0 : 1) : (ES().f[k] || []).filter(() => FBY[k]).length), 0);
+  // the perfumes of the open level (all of them at the top), before any filter
+  const inStep = (st, p) => GROUPS[st.g].keys(p).map(k => k || NOT_LISTED).includes(st.name);
+  const scope = () => EL().filter(p => ES().path.every(st => inStep(st, p)));
+  const curBy = () => (lvl() ? lvl().by : ES().by);
+  // the Family chip shows sub-families once a family is open
+  const chipKey = k => (k === 'family' && ES().path.some(st => st.g === 'family' || st.g === 'subfamily') ? 'subfamily' : k);
+  // inside a group, a grouping already used on the way there would give one group (Niche inside Niche): no chip for it;
+  // Perfumer and Accords stay (a perfume has several)
+  const chipUseful = k => GROUPS[k].multi || !ES().path.some(st => st.g === k);
+  const curQ = () => (lvl() ? lvl().q : ES().q) || '';
+  const setQ = v => { if (lvl()) lvl().q = v; else ES().q = v; };
 
   // sorting of the perfumes inside a group
   const PSORTS = {
@@ -1675,12 +1683,12 @@ const PHOTOS = {};
       case 'strong': return `Projection ${p.s.projection}`;
       case 'mine': return p.mine != null ? `My rating ${p.mine}` : p.brand;
     }
-    const g = GROUPS[ES().by];
+    const g = GROUPS[curBy() || (lvl() ? lvl().g : ES().by)];
     return g.sub ? g.sub(p) : p.brand;
   }
   const NOT_LISTED = 'Not listed';
-  function grouped(pool) {
-    const g = GROUPS[ES().by], groups = new Map();
+  function grouped(pool, by) {
+    const g = GROUPS[by], groups = new Map();
     for (const p of pool) for (const k of g.keys(p)) { const key = k || NOT_LISTED; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
     const bySize = ES().gorder === 'size';
     const names = [...groups.keys()].sort((a, b) => {
@@ -1692,41 +1700,57 @@ const PHOTOS = {};
     return { names, groups };
   }
 
-  // one group on its own; the phone's back gesture or the back button returns to the collection
+  // a group opens as a new level; the phone's back gesture or the back button goes up one level
   function openGroup(name) {
-    ES().open = name;
-    try { history.pushState({ pp: 'group' }, ''); } catch (e) { /* some viewers block history */ }
+    const by = curBy();
+    ES().path.push({ g: by, name, by: GROUPS[by].child || null, q: '' });
+    try { history.pushState({ pp: 'group', depth: ES().path.length }, ''); } catch (e) { /* some viewers block history */ }
     renderAll(); window.scrollTo(0, 0);
   }
   function closeGroup() {
     if (history.state && history.state.pp === 'group') { history.back(); return; }
-    ES().open = null; renderAll(); window.scrollTo(0, 0);
+    ES().path.pop(); renderAll(); window.scrollTo(0, 0);
   }
-  window.addEventListener('popstate', () => { if (ES().open) { ES().open = null; renderAll(); window.scrollTo(0, 0); } });
-  const groupMembers = () => { const r = grouped(EL().filter(passes)); return r.groups.get(ES().open) || []; };
+  function closeAllGroups() {
+    const n = ES().path.length;
+    if (history.state && history.state.pp === 'group' && history.state.depth === n) { history.go(-n); return; }
+    ES().path = []; renderAll(); window.scrollTo(0, 0);
+  }
+  window.addEventListener('popstate', e => {
+    const d = (e.state && e.state.pp === 'group' && e.state.depth) || 0;
+    if (ES().path.length > d) { ES().path.length = d; renderAll(); window.scrollTo(0, 0); }
+  });
 
   // filter sheet for one grouping button (held down) or for the filters under "More"
   function openFilterSheet(keys, title) {
     const E = ES();
     openSheet((refresh, close) => {
-      const n = EL().filter(passes).length;
+      // counts and totals are for the open level; every count but Owned or wishlist's follows that choice
+      const sc = scope(), base = sc.filter(ownOk), n = sc.filter(passes).length;
       const toggle = (k, v) => {
-        const cur = E.f[k] || (E.f[k] = []);
-        const i = cur.indexOf(v);
-        if (i >= 0) cur.splice(i, 1); else cur.push(v);
+        if (k === 'own') {
+          const cur = ownSel().slice(), i = cur.indexOf(v);
+          if (i >= 0) { if (cur.length === 1) return; cur.splice(i, 1); } else cur.push(v);
+          E.f.own = cur;
+        } else {
+          const cur = E.f[k] || (E.f[k] = []);
+          const i = cur.indexOf(v);
+          if (i >= 0) cur.splice(i, 1); else cur.push(v);
+        }
         save(); renderHero(); renderResults(); refresh();
       };
       return [
         h('div', { class: 'sheet-head' }, h('h2', {}, title), h('p', { class: 'hint' }, keys.length === 1 ? (FBY[keys[0]].hint || 'Choose one or more.') : 'Within a group, any chosen value matches. Across groups, all must match.')),
         ...keys.flatMap(k => {
           const F = FBY[k], counts = new Map();
-          for (const p of EL()) for (const v of new Set(F.vals(p))) counts.set(v, (counts.get(v) || 0) + 1);
+          for (const p of (k === 'own' ? sc : base)) for (const v of new Set(F.vals(p))) counts.set(v, (counts.get(v) || 0) + 1);
           const vals = [...counts.keys()].sort(F.order);
-          const on = E.f[k] || [];
+          const on = k === 'own' ? ownSel() : E.f[k] || [];
           const tog = v => h('button', { type: 'button', class: 'tog', 'aria-pressed': on.includes(v) ? 'true' : 'false', onclick: () => toggle(k, v) },
             (F.name || String)(v), h('small', {}, String(counts.get(v))));
           const head = keys.length > 1 ? h('div', { class: 'lbl' }, F.label) : h('div', { style: 'height:14px' });
-          if (!F.section) return [head, h('div', { class: 'togs' }, ...vals.map(tog))];
+          const note = keys.length > 1 && k === 'own' ? h('p', { class: 'hint' }, F.hint) : null;
+          if (!F.section) return [head, note, h('div', { class: 'togs' }, ...vals.map(tog))].filter(Boolean);
           // two levels (family): one block per main family, "All <family>" first, then its sub-families
           const sections = [...new Set(vals.map(F.section))].sort(alpha);
           return [head, ...sections.flatMap(s => {
@@ -1740,7 +1764,7 @@ const PHOTOS = {};
         }),
         h('div', { class: 'sheet-foot' },
           h('button', { type: 'button', class: 'btn plain', onclick: () => { for (const k of keys) delete E.f[k]; save(); renderHero(); renderResults(); refresh(); } }, 'Clear'),
-          h('button', { type: 'button', class: 'btn primary', onclick: close }, n === EL().length ? 'Show all' : n ? `Show ${n} perfume${n === 1 ? '' : 's'}` : 'Nothing matches')),
+          h('button', { type: 'button', class: 'btn primary', onclick: close }, n === base.length ? 'Show all' : n ? `Show ${n} perfume${n === 1 ? '' : 's'}` : 'Nothing matches')),
       ];
     });
   }
@@ -1790,42 +1814,50 @@ const PHOTOS = {};
     return b;
   }
 
+  // the Collection screen and every opened group (level) share this page: search, grouping chips (tap to group, hold to
+  // filter), More, order of the groups and the filter summary, applied to the perfumes of the level. Inside a group the
+  // perfume order chips come too, and tapping the lit grouping chip again shows the plain list.
   function renderExplore(box) {
-    const E = ES();
-    if (!GROUPS[E.by]) E.by = 'brand';
-    if (E.open) { renderGroup(box); return; }
-    const pool = EL().filter(passes), nf = filterWords().length;
-    const input = h('input', { type: 'search', placeholder: 'Name, house, perfumer or note', value: E.q, autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Search the collection' });
-    const clear = h('button', { type: 'button', class: 'clear', 'aria-label': 'Clear the search', onclick: () => { E.q = ''; input.value = ''; update(); input.focus(); } }, icon('x'));
-    const old = box.querySelector('.chips'), scroll = old ? old.scrollLeft : 0;
-    const moreKeys = FILTERS.filter(F => F.more).map(F => F.k), nMore = nChosen(moreKeys);
+    const E = ES(), L = lvl();
+    if (!GROUPS[E.by] || GROUPS[E.by].hidden) E.by = 'brand';
+    if (L && L.by && !GROUPS[L.by]) L.by = null;
+    const by = curBy(), all = scope(), base = all.filter(ownOk), pool = all.filter(passes), nf = filterWords().length;
+    const input = h('input', { type: 'search', placeholder: 'Name, house, perfumer or note', value: curQ(), autocomplete: 'off', enterkeyhint: 'search', 'aria-label': L ? `Search ${L.name}` : 'Search the collection' });
+    const clear = h('button', { type: 'button', class: 'clear', 'aria-label': 'Clear the search', onclick: () => { setQ(''); input.value = ''; update(); input.focus(); } }, icon('x'));
+    const old = box.querySelector('.chips.hold'), scroll = old ? old.scrollLeft : 0;
+    const moreKeys = FILTERS.filter(F => F.more && (F.k !== 'own' || WISH.length)).map(F => F.k), nMore = nChosen(moreKeys);
+    const setBy = k => { if (L) L.by = L.by === k ? null : k; else E.by = k; save(); renderHero(); renderResults(); };
     const row = h('div', { class: 'chips hold' },
-      ...Object.entries(GROUPS).map(([k, g]) => {
-        const c = nChosen([g.filter]);
-        return holdButton({ class: 'chip' + (E.by === k ? ' on' : ''), 'aria-pressed': E.by === k ? 'true' : 'false', 'aria-label': `Group by ${lower(g.label)}${c ? `, ${c} filter${c === 1 ? '' : 's'} chosen` : ''}. Hold to filter.` },
-          () => { E.by = k; save(); renderResults(); }, () => openFilterSheet([g.filter], g.label),
-          g.label, c ? h('b', { class: 'badge' }, String(c)) : null);
+      ...Object.entries(GROUPS).filter(([k0, g]) => !g.hidden && chipUseful(chipKey(k0))).map(([k0, g0]) => {
+        const k = chipKey(k0), g = GROUPS[k], c = nChosen([g.filter]), lit = by === k;
+        return holdButton({ class: 'chip' + (lit ? ' on' : ''), 'aria-pressed': lit ? 'true' : 'false', 'aria-label': `Group by ${lower(g0.label)}${c ? `, ${c} filter${c === 1 ? '' : 's'} chosen` : ''}. Hold to filter.` },
+          () => setBy(k), () => openFilterSheet([g.filter], g0.label),
+          g0.label, c ? h('b', { class: 'badge' }, String(c)) : null);
       }),
       h('button', { type: 'button', class: 'chip', onclick: () => openFilterSheet(moreKeys, 'More filters'), 'aria-label': 'More filters' }, icon('sliders'), 'More', nMore ? h('b', { class: 'badge' }, String(nMore)) : null));
-    const g = GROUPS[E.by];
     const tools = h('div', { class: 'tools' },
-      h('button', { type: 'button', class: 'mini', onclick: () => { E.gorder = E.gorder === 'size' ? 'order' : 'size'; save(); renderResults(); }, 'aria-label': 'Change the order of the groups' },
-        icon('sort'), E.gorder === 'size' ? 'Largest groups first' : g.orderName),
-      h('span', { class: 'tip' }, 'Tap to group, hold to filter'));
-    const sum = nf ? h('p', { class: 'fsum' }, `${pool.length} of ${EL().length}: ${listText(filterWords())}. `,
+      by ? h('button', { type: 'button', class: 'mini', onclick: () => { E.gorder = E.gorder === 'size' ? 'order' : 'size'; save(); renderResults(); }, 'aria-label': 'Change the order of the groups' },
+        icon('sort'), E.gorder === 'size' ? 'Largest groups first' : GROUPS[by].orderName) : h('span', { class: 'tip' }, 'Plain list'),
+      L && by ? h('button', { type: 'button', class: 'mini', onclick: () => setBy(by), 'aria-label': 'Show the perfumes of this group as a plain list' }, icon('grid'), 'Plain list')
+        : h('span', { class: 'tip' }, 'Tap to group, hold to filter'));
+    const sorts = L ? h('div', { class: 'chips' }, ...Object.entries(PSORTS).filter(([, s]) => !s.only || s.only()).map(([k, s]) =>
+      h('button', { type: 'button', class: 'chip' + (psort() === k ? ' on' : ''), 'aria-pressed': psort() === k ? 'true' : 'false', onclick: () => { E.psort = k; save(); renderResults(); } }, s.label))) : null;
+    const sum = nf ? h('p', { class: 'fsum' }, `${pool.length} of ${base.length}: ${listText(filterWords())}. `,
       h('button', { type: 'button', class: 'linkbtn', onclick: () => { E.f = {}; save(); renderHero(); renderResults(); } }, 'Clear filters')) : null;
     const out = h('div');
     function update() {
-      clear.hidden = !E.q;
-      const qs = fold(E.q.trim());
+      const q = curQ();
+      clear.hidden = !q;
+      const qs = fold(q.trim());
       if (qs) {
         const hits = pool.filter(p => HAY.get(p.id).includes(qs)).sort(PSORTS[psort()].cmp);
         out.replaceChildren(h('h2', { class: 'h2' }, hits.length ? `${hits.length} found` : 'Nothing found'),
           h('div', { class: 'grid' }, ...hits.map(p => tile(p, subFor(p)))));
         return;
       }
-      if (!pool.length) { out.replaceChildren(h('p', { class: 'empty' }, 'No perfume matches these filters.')); return; }
-      const { names, groups } = grouped(pool);
+      if (!pool.length) { out.replaceChildren(h('p', { class: 'empty' }, L ? 'No perfume in this group matches the filters.' : 'No perfume matches these filters.')); return; }
+      if (!by) { out.replaceChildren(h('div', { class: 'grid' }, ...pool.slice().sort(PSORTS[psort()].cmp).map(p => tile(p, subFor(p))))); return; }
+      const { names, groups } = grouped(pool, by);
       out.replaceChildren(...names.flatMap(name => {
         const ps = groups.get(name);
         return [
@@ -1837,28 +1869,10 @@ const PHOTOS = {};
         ];
       }));
     }
-    input.addEventListener('input', () => { E.q = input.value; update(); });
-    box.replaceChildren(...[h('label', { class: 'search chip' }, icon('search'), input, clear), row, tools, sum, out].filter(Boolean));
+    input.addEventListener('input', () => { setQ(input.value); update(); });
+    box.replaceChildren(...[h('label', { class: 'search chip' }, icon('search'), input, clear), row, tools, sorts, sum, out].filter(Boolean));
     row.scrollLeft = scroll;
     update();
-  }
-
-  function renderGroup(box) {
-    const E = ES(), ps = groupMembers(), g = GROUPS[E.by];
-    const sorts = h('div', { class: 'chips' }, ...Object.entries(PSORTS).filter(([, s]) => !s.only || s.only()).map(([k, s]) =>
-      h('button', { type: 'button', class: 'chip' + (psort() === k ? ' on' : ''), 'aria-pressed': psort() === k ? 'true' : 'false', onclick: () => { E.psort = k; save(); renderResults(); } }, s.label)));
-    if (!ps.length) { box.replaceChildren(sorts, h('p', { class: 'empty' }, 'No perfume in this group matches the filters.')); return; }
-    if (!g.sublevel || E.open === NOT_LISTED) { box.replaceChildren(sorts, h('div', { class: 'grid' }, ...ps.map(p => tile(p, subFor(p))))); return; }
-    // second level (family: sub-families; niche / designer: houses), in the same order as the groups
-    const subs = new Map();
-    for (const p of ps) { const k = g.sublevel(p); if (!subs.has(k)) subs.set(k, []); subs.get(k).push(p); }
-    const plain = n => (E.by === 'family' ? !subFam(n) : false);
-    const names = [...subs.keys()].sort((a, b) => plain(b) - plain(a) || (E.gorder === 'size' ? subs.get(b).length - subs.get(a).length : 0) || alpha(a, b));
-    const sub = p => (psort() === 'score' ? (E.by === 'kind' ? String(p.year || '') : p.brand) : subFor(p));
-    box.replaceChildren(sorts, ...names.flatMap(n => [
-      h('div', { class: 'shelf-h' }, h('h3', {}, n), h('span', {}, String(subs.get(n).length))),
-      h('div', { class: 'grid' }, ...subs.get(n).map(p => tile(p, sub(p)))),
-    ]));
   }
 
   // ---------- one perfume ----------
@@ -1962,10 +1976,10 @@ const PHOTOS = {};
   }
   function switchTab(k) {
     if (S.tab === k) {
-      if (isShelf(k) && ES().open) { closeGroup(); return; }
+      if (isShelf(k) && lvl()) { closeAllGroups(); return; }
       window.scrollTo({ top: 0, behavior: 'smooth' }); return;
     }
-    S.explore.open = null;
+    S.explore.path = [];
     S.tab = k; save(); renderAll(); window.scrollTo(0, 0);
     if (k === 'today' || k === 'trip') loadWeather();
   }
