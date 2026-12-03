@@ -1769,6 +1769,25 @@ const PHOTOS = {};
     });
   }
 
+  // the order button (same on every level): order of the groups (when grouped) and of the perfumes inside them
+  function openOrderSheet(by) {
+    const E = ES();
+    openSheet((refresh, close) => {
+      const pick = (on, label, set) => h('button', { type: 'button', class: 'tog', 'aria-pressed': on ? 'true' : 'false', onclick: () => { set(); save(); renderResults(); refresh(); } }, label);
+      return [
+        h('div', { class: 'sheet-head' }, h('h2', {}, 'Order'), h('p', { class: 'hint' }, by ? 'How the groups follow each other, and the perfumes inside each group (it also picks the first 4 shown).' : 'How the perfumes are listed.')),
+        by ? h('div', { class: 'lbl' }, 'Groups') : null,
+        by ? h('div', { class: 'togs' },
+          pick(E.gorder !== 'size', GROUPS[by].orderName, () => { E.gorder = 'order'; }),
+          pick(E.gorder === 'size', 'Largest groups first', () => { E.gorder = 'size'; })) : null,
+        h('div', { class: 'lbl' }, by ? 'Perfumes in each group' : 'Perfumes'),
+        h('div', { class: 'togs' }, ...Object.entries(PSORTS).filter(([, s]) => !s.only || s.only()).map(([k, s]) =>
+          pick(psort() === k, s.label, () => { E.psort = k; }))),
+        h('div', { class: 'sheet-foot' }, h('button', { type: 'button', class: 'btn primary', onclick: close }, 'Done')),
+      ];
+    });
+  }
+
   // a button that groups on a tap and opens its filter when held (0.42 s, before Safari's own long press at about 0.5 s)
   const unselect = () => { try { const s = window.getSelection(); if (s) s.removeAllRanges(); } catch (e) { /* nothing selected */ } };
   // Haptics. Safari on iPhone has no vibration API, but its switch checkbox (Safari 17.4+) ticks when the
@@ -1814,9 +1833,9 @@ const PHOTOS = {};
     return b;
   }
 
-  // the Collection screen and every opened group (level) share this page: search, grouping chips (tap to group, hold to
-  // filter), More, order of the groups and the filter summary, applied to the perfumes of the level. Inside a group the
-  // perfume order chips come too, and tapping the lit grouping chip again shows the plain list.
+  // the Collection screen and every opened group (level) share this page with the same controls: search, one row of
+  // grouping chips (tap to group, hold to filter) and More, the order button (groups and perfumes, in a sheet) and the
+  // filter summary, applied to the perfumes of the level (Mohammed, 3 Dec 2026: "the same as when I'm on house type").
   function renderExplore(box) {
     const E = ES(), L = lvl();
     if (!GROUPS[E.by] || GROUPS[E.by].hidden) E.by = 'brand';
@@ -1826,7 +1845,7 @@ const PHOTOS = {};
     const clear = h('button', { type: 'button', class: 'clear', 'aria-label': 'Clear the search', onclick: () => { setQ(''); input.value = ''; update(); input.focus(); } }, icon('x'));
     const old = box.querySelector('.chips.hold'), scroll = old ? old.scrollLeft : 0;
     const moreKeys = FILTERS.filter(F => F.more && (F.k !== 'own' || WISH.length)).map(F => F.k), nMore = nChosen(moreKeys);
-    const setBy = k => { if (L) L.by = L.by === k ? null : k; else E.by = k; save(); renderHero(); renderResults(); };
+    const setBy = k => { if (L) L.by = k; else E.by = k; save(); renderHero(); renderResults(); };
     const row = h('div', { class: 'chips hold' },
       ...Object.entries(GROUPS).filter(([k0, g]) => !g.hidden && chipUseful(chipKey(k0))).map(([k0, g0]) => {
         const k = chipKey(k0), g = GROUPS[k], c = nChosen([g.filter]), lit = by === k;
@@ -1836,12 +1855,9 @@ const PHOTOS = {};
       }),
       h('button', { type: 'button', class: 'chip', onclick: () => openFilterSheet(moreKeys, 'More filters'), 'aria-label': 'More filters' }, icon('sliders'), 'More', nMore ? h('b', { class: 'badge' }, String(nMore)) : null));
     const tools = h('div', { class: 'tools' },
-      by ? h('button', { type: 'button', class: 'mini', onclick: () => { E.gorder = E.gorder === 'size' ? 'order' : 'size'; save(); renderResults(); }, 'aria-label': 'Change the order of the groups' },
-        icon('sort'), E.gorder === 'size' ? 'Largest groups first' : GROUPS[by].orderName) : h('span', { class: 'tip' }, 'Plain list'),
-      L && by ? h('button', { type: 'button', class: 'mini', onclick: () => setBy(by), 'aria-label': 'Show the perfumes of this group as a plain list' }, icon('grid'), 'Plain list')
-        : h('span', { class: 'tip' }, 'Tap to group, hold to filter'));
-    const sorts = L ? h('div', { class: 'chips' }, ...Object.entries(PSORTS).filter(([, s]) => !s.only || s.only()).map(([k, s]) =>
-      h('button', { type: 'button', class: 'chip' + (psort() === k ? ' on' : ''), 'aria-pressed': psort() === k ? 'true' : 'false', onclick: () => { E.psort = k; save(); renderResults(); } }, s.label))) : null;
+      h('button', { type: 'button', class: 'mini', onclick: () => openOrderSheet(by), 'aria-label': 'Order of the groups and of the perfumes' },
+        icon('sort'), by ? (E.gorder === 'size' ? 'Largest groups first' : GROUPS[by].orderName) : PSORTS[psort()].label),
+      h('span', { class: 'tip' }, 'Tap to group, hold to filter'));
     const sum = nf ? h('p', { class: 'fsum' }, `${pool.length} of ${base.length}: ${listText(filterWords())}. `,
       h('button', { type: 'button', class: 'linkbtn', onclick: () => { E.f = {}; save(); renderHero(); renderResults(); } }, 'Clear filters')) : null;
     const out = h('div');
@@ -1870,7 +1886,7 @@ const PHOTOS = {};
       }));
     }
     input.addEventListener('input', () => { setQ(input.value); update(); });
-    box.replaceChildren(...[h('label', { class: 'search chip' }, icon('search'), input, clear), row, tools, sorts, sum, out].filter(Boolean));
+    box.replaceChildren(...[h('label', { class: 'search chip' }, icon('search'), input, clear), row, tools, sum, out].filter(Boolean));
     row.scrollLeft = scroll;
     update();
   }
